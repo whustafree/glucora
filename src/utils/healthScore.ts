@@ -57,7 +57,7 @@ export function calculateHealthScore(entries: GlucoseEntry[]): HealthScoreResult
   // Consistency: standard deviation
   const consistency = calculateConsistency(lastWeekEntries, averageGlucose);
 
-  // Trend: compare last 3 days vs previous 3 days
+  // Trend: compare last 7 days vs previous 7 days
   const trend = calculateTrend(lastWeekEntries, previousWeekEntries, averageGlucose);
 
   // Readings per day

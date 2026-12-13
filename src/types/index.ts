@@ -303,18 +303,9 @@ export function getUpcomingDoses(
 }
 
 export function getNextDoseTime(medication: Medication, fromDate: Date = new Date()): Date {
-  const [hours, minutes] = medication.startTime.split(':').map(Number);
-  const start = new Date(fromDate);
-  start.setHours(hours, minutes, 0, 0);
-
-  // Si la hora de inicio de hoy aún no ha llegado, esa es la próxima dosis
-  if (start > fromDate) return start;
-
-  // Si ya pasó, sumamos frequencyHours hasta obtener una hora futura
-  while (start <= fromDate) {
-    start.setHours(start.getHours() + medication.frequencyHours);
-  }
-  return start;
+  // Reutiliza la misma lógica que las alarmas: respeta `scheduleMode: 'fixed'`
+  // con `times`, y evita bucles infinitos si `frequencyHours` no es válido.
+  return getUpcomingDoses(medication, 1, fromDate)[0] ?? new Date(fromDate);
 }
 
 export function formatDoseTime(date: Date): string {

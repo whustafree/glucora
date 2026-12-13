@@ -51,7 +51,7 @@ export async function requestMedicationAlarmPermission(): Promise<boolean> {
       const result = await LocalNotifications.requestPermissions();
       return result.display === 'granted';
     }
-    if ('Notification' in window) {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
       if (Notification.permission === 'granted') return true;
       return (await Notification.requestPermission()) === 'granted';
     }
@@ -98,11 +98,14 @@ export async function scheduleMedicationAlarms(medications: Medication[]): Promi
       return;
     } catch (err) {
       console.warn('[Alarmas] No se pudieron programar notificaciones nativas:', err);
+      // No caer al fallback web: en un WebView nativo podría duplicar alarmas,
+      // y fuera del navegador `window` no existe.
+      return;
     }
   }
 
   // Fallback web: solo mientras la pestaña esté abierta.
-  if ('Notification' in window && Notification.permission === 'granted') {
+  if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
     for (const med of active) {
       const next = getUpcomingDoses(med, 1)[0];
       if (!next) continue;

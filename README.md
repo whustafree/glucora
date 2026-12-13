@@ -40,21 +40,24 @@ npm run dev
 ## ✅ CI
 
 - `.github/workflows/ci.yml`: en cada push o PR corre `lint`, `test`, `check:android` y `build`.
-- `.github/workflows/build-apk.yml`: compila y sube el APK debug (`Glucora-Debug`) en cada push a `main`.
+- `.github/workflows/build-apk.yml`: compila y sube el APK **firmado de release** (`Glucora-Release`) en cada push a `main`.
 
 ## 📱 APK de Android
 
-El workflow `.github/workflows/build-apk.yml` compila el frontend, sincroniza Capacitor y genera el APK debug en cada push a `main`. Para compilarlo localmente necesitás JDK 21 y Android SDK 36:
+El workflow `.github/workflows/build-apk.yml` compila el frontend, sincroniza Capacitor y genera el APK firmado en cada push a `main`. La firma usa 4 secrets del repo (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`); el keystore no está en el código. Para compilarlo localmente necesitás JDK 21, Android SDK 36 y esos mismos valores:
 
 ```bash
 npm ci
 npm run build
 npx cap sync android
-cd android && ./gradlew assembleDebug
+echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/glucora-release.jks
+cd android && ./gradlew assembleRelease
 ```
 
-El APK queda en `android/app/build/outputs/apk/debug/app-debug.apk`.
+El APK queda en `android/app/build/outputs/apk/release/app-release.apk`.
 Identidad de la app: `com.glucora.app`, versión `1.1.0`.
+
+> ⚠️ Si ya tenés instalada una versión **debug**, Android no la actualizará con la de release porque cambia la firma: tenés que desinstalarla primero. Guardá el keystore en un lugar seguro: sin él no podrás firmar futuras actualizaciones.
 
 ## 🔒 Privacidad
 
@@ -97,3 +100,12 @@ firebase deploy --only firestore:rules
 ```
 
 > ⚠️ Nunca agregues claves de servidor (service account o FCM server key) a las variables `VITE_*`: se incluyen en el bundle y en el APK.
+
+### Cloud Function opcional (`functions/`)
+
+Las alarmas de la app son **notificaciones locales nativas**, así que la Cloud Function de `functions/` no es necesaria para el funcionamiento normal (la API de Cloud Functions está deshabilitada en el proyecto). Se conserva como opcional; si algún día querés notificaciones push server-side:
+
+```bash
+cd functions && npm install && npm run build && cd ..
+firebase deploy --only functions
+```
