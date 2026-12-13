@@ -7,3 +7,5 @@ dist
 *.jks
 *.keystore
 android/app/glucora-release.jks
+.env*
+!.env.example
