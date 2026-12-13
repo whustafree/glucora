@@ -4,7 +4,6 @@ import type { GlucoseEntry } from '../types';
 import { loadEntries } from './helpers';
 import { loadFoodLog, getFoodLogStats } from './foodLog';
 import { calculateHealthScore, getWeeklyTrend } from './healthScore';
-import type { HealthScoreResult, WeekTrendPoint } from './healthScore';
 import { getGlucoseStatus } from './helpers';
 
 // ─── PDF Report Generator ───

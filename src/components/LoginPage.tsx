@@ -33,22 +33,23 @@ export default function LoginPage() {
  await register(email, password, name.trim());
  setShowSuccessAnimation(true);
  }
- } catch (err: any) {
- const msg = err.code
- ? err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password'
+ } catch (err: unknown) {
+ const { code, message } = err as { code?: string; message?: string };
+ const msg = code
+ ? code === 'auth/user-not-found' || code === 'auth/invalid-credential' || code === 'auth/wrong-password'
  ? 'Correo o contraseña incorrectos'
- : err.code === 'auth/email-already-in-use'
+ : code === 'auth/email-already-in-use'
  ? 'Este correo ya está registrado'
- : err.code === 'auth/weak-password'
+ : code === 'auth/weak-password'
  ? 'La contraseña debe tener al menos 6 caracteres'
- : err.code === 'auth/invalid-email'
+ : code === 'auth/invalid-email'
  ? 'Correo electrónico inválido'
- : err.code === 'auth/too-many-requests'
+ : code === 'auth/too-many-requests'
  ? 'Demasiados intentos. Intenta de nuevo más tarde.'
- : err.code === 'auth/network-request-failed'
+ : code === 'auth/network-request-failed'
  ? 'Error de conexión. Verifica tu internet.'
- : err.message || 'Error de autenticación'
- : err.message || 'Error de autenticación';
+ : message || 'Error de autenticación'
+ : message || 'Error de autenticación';
  setError(msg);
  } finally {
  setLoading(false);
@@ -66,8 +67,9 @@ export default function LoginPage() {
  try {
  await resetPassword(email);
  setSuccess('Correo de recuperación enviado. Revisa tu bandeja de entrada.');
- } catch (err: any) {
- const msg = err.code === 'auth/user-not-found'
+ } catch (err: unknown) {
+ const { code } = err as { code?: string };
+ const msg = code === 'auth/user-not-found'
  ? 'No hay cuenta asociada a este correo'
  : 'Error al enviar correo de recuperación';
  setError(msg);
@@ -347,13 +349,14 @@ function GoogleLoginButton() {
  setError('');
  try {
  await loginWithGoogle();
- } catch (err: any) {
- if (err.code === 'auth/popup-closed-by-user') {
+ } catch (err: unknown) {
+ const { code, message } = err as { code?: string; message?: string };
+ if (code === 'auth/popup-closed-by-user') {
  // Usuario cerró el popup, no es error
- } else if (err.code === 'auth/unauthorized-domain') {
+ } else if (code === 'auth/unauthorized-domain') {
  setError('Dominio no autorizado. Agrega este dominio en Firebase Console > Authentication > Sign-in method.');
  } else {
- setError(err.message || 'Error al iniciar sesión con Google');
+ setError(message || 'Error al iniciar sesión con Google');
  }
  } finally {
  setLoading(false);
@@ -387,7 +390,9 @@ function DemoModeCard() {
  setLoading(true);
  try {
  await loginAsDemo();
- } catch {}
+ } catch {
+ // Demo login is local-only and does not throw in normal use; keep UI responsive.
+ }
  setLoading(false);
  };
 

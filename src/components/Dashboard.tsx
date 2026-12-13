@@ -9,9 +9,8 @@ import GlucoseForm from './GlucoseForm';
 import GlucoseChart from './GlucoseChart';
 import GlucoseLog from './GlucoseLog';
 import SkeletonLoader from './SkeletonLoader';
-import EmptyState from './EmptyState';
 import PullToRefresh from './PullToRefresh';
-import { History, LayoutDashboard, Activity, Cloud, CloudOff, RefreshCw, UserPlus, Pill, Bell, Timer, AlertTriangle, Heart, Target, ChevronRight, Sparkles, Inbox } from 'lucide-react';
+import { History, LayoutDashboard, Activity, Cloud, CloudOff, RefreshCw, UserPlus, Pill, Bell, Timer, AlertTriangle, Heart, Target, ChevronRight, Sparkles } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { saveGlucoseToCloud, loadGlucoseFromCloud, mergeGlucose } from '../utils/glucoseSync';
 import { calculateHealthScore, getWeeklyTrend } from '../utils/healthScore';
@@ -178,7 +177,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         const { entries: merged } = mergeGlucose(fresh, cloudData);
         setEntries(merged);
         saveEntries(merged);
-      } catch {}
+      } catch {
+        // Cloud load failed during manual refresh; keep the freshly loaded local entries.
+      }
     }
   };
 

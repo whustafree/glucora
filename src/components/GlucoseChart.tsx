@@ -1,7 +1,5 @@
 import { useMemo } from 'react';
 import {
- LineChart,
- Line,
  XAxis,
  YAxis,
  CartesianGrid,
@@ -12,9 +10,8 @@ import {
  AreaChart,
 } from 'recharts';
 import type { GlucoseEntry } from '../types';
-import { categorizeGlucose, categoryTextColors } from '../types';
 import { formatTime } from '../utils/helpers';
-import { TrendingUp, AlertTriangle } from 'lucide-react';
+import { TrendingUp } from 'lucide-react';
 
 interface GlucoseChartProps {
  entries: GlucoseEntry[];

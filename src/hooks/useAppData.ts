@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import type { GlucoseEntry, Medication, Reminder, UserProfile, HealthAssessment } from '../types';
-import { getTimeUntilNextDose, reminderTypeLabels, reminderTypeIcons } from '../types';
-import { loadProfile, assessHealth, bmiCategoryLabels, riskLevelLabels, riskLevelColors } from '../utils/health';
+import type { Medication, Reminder, UserProfile, HealthAssessment } from '../types';
+import { getTimeUntilNextDose } from '../types';
+import { loadProfile, assessHealth } from '../utils/health';
 import { Sun, Moon, Sunrise } from 'lucide-react';
 
 // ─── Storage Keys (consistent with Medications.tsx / Reminders.tsx) ───

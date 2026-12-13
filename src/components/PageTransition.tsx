@@ -5,8 +5,6 @@ interface PageTransitionProps {
   transitionKey: string;
   /** Content to animate */
   children: ReactNode;
-  /** Animation type */
-  animation?: 'fadeInUp' | 'fadeIn' | 'scaleIn';
   /** Duration in seconds */
   duration?: number;
 }
@@ -19,7 +17,6 @@ interface PageTransitionProps {
 export default function PageTransition({
   transitionKey,
   children,
-  animation = 'fadeInUp',
   duration = 0.35,
 }: PageTransitionProps) {
   const [visible, setVisible] = useState(true);

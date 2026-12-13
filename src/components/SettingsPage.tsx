@@ -6,7 +6,7 @@ import {
  Download, Bell, Droplets
 } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
-import { getActivityLog, addActivity, clearActivityLog, ActivityEntry } from '../utils/activityLog';
+import { getActivityLog, addActivity, clearActivityLog } from '../utils/activityLog';
 import { collectAllData, downloadJson, getExportStats } from '../utils/dataExport';
 import { generatePdfReport, downloadPdf } from '../utils/pdfExport';
 import { getNotifPreferences, setNotifPreference, setAllNotifPreferences, NOTIF_TYPES, type NotifType } from '../utils/notificationPreferences';
@@ -216,15 +216,16 @@ export default function SettingsPage() {
  setNewPassword('');
  setConfirmPassword('');
  setTimeout(() => setPasswordSuccess(false), 4000);
- } catch (err: any) {
+ } catch (err: unknown) {
+ const { code, message } = err as { code?: string; message?: string };
  const msg =
- err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential'
+ code === 'auth/wrong-password' || code === 'auth/invalid-credential'
  ? 'Contraseña actual incorrecta'
- : err.code === 'auth/requires-recent-login'
+ : code === 'auth/requires-recent-login'
  ? 'Por seguridad, cierra sesión y vuelve a iniciarla antes de cambiar tu contraseña'
- : err.code === 'auth/weak-password'
+ : code === 'auth/weak-password'
  ? 'La contraseña es muy débil'
- : err.message || 'Error al cambiar la contraseña';
+ : message || 'Error al cambiar la contraseña';
  setPasswordError(msg);
  } finally {
  setChangingPassword(false);
@@ -237,7 +238,9 @@ export default function SettingsPage() {
  try {
  addActivity({ type: 'logout', label: 'Cierre de sesión' });
  await logout();
- } catch {}
+ } catch {
+ // Logout may fail if already signed out; still reset the loading flag.
+ }
  setLoggingOut(false);
  };
 
@@ -252,13 +255,14 @@ export default function SettingsPage() {
  try {
  addActivity({ type: 'account_delete', label: 'Cuenta eliminada' });
  await deleteAccount(deletePassword);
- } catch (err: any) {
+ } catch (err: unknown) {
+ const { code, message } = err as { code?: string; message?: string };
  const msg =
- err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential'
+ code === 'auth/wrong-password' || code === 'auth/invalid-credential'
  ? 'Contraseña incorrecta'
- : err.code === 'auth/requires-recent-login'
+ : code === 'auth/requires-recent-login'
  ? 'Por seguridad, cierra sesión y vuelve a iniciarla antes de eliminar tu cuenta'
- : err.message || 'Error al eliminar la cuenta';
+ : message || 'Error al eliminar la cuenta';
  setDeleteError(msg);
  } finally {
  setDeleting(false);

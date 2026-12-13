@@ -32,8 +32,15 @@ npm run dev
 |---|---|
 | `npm run dev` | Servidor de desarrollo (Vite) |
 | `npm run build` | Build de producción + service worker |
+| `npm run lint` | Lint de TypeScript/React (ESLint 9) |
 | `npm test` | Tests unitarios (Vitest) |
 | `npm run preview` | Previsualizar el build |
+| `npm run check:android` | Verificar identidad del paquete Android |
+
+## ✅ CI
+
+- `.github/workflows/ci.yml`: en cada push o PR corre `lint`, `test`, `check:android` y `build`.
+- `.github/workflows/build-apk.yml`: compila y sube el APK debug (`Glucora-Debug`) en cada push a `main`.
 
 ## 📱 APK de Android
 
@@ -77,3 +84,16 @@ Sin credenciales la app funciona en modo **Local**: los datos se guardan solo en
 4. El workflow `Build Android APK` ya inyecta esos valores en el build; al regenerar el APK vas a poder crear cuenta y el cartel dirá «Sincronizado».
 
 Para desarrollo local, copiá `.env.example` a `.env` y completá los valores antes de `npm run dev`.
+
+### Reglas de Firestore
+
+`firestore.rules` restringe cada usuario a su propio nodo `users/{uid}/**`. Para desplegarlas:
+
+```bash
+npm install -g firebase-tools
+firebase login
+firebase use diabetes-app-a86d8   # ya configurado en .firebaserc
+firebase deploy --only firestore:rules
+```
+
+> ⚠️ Nunca agregues claves de servidor (service account o FCM server key) a las variables `VITE_*`: se incluyen en el bundle y en el APK.

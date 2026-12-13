@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { X, Mail, Lock, User, LogIn, UserPlus, AlertCircle, CheckCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { isFirebaseConfigured } from '../firebase/config';
 
 interface AuthModalProps {
  onClose: () => void;
@@ -62,18 +61,19 @@ export default function AuthModal({ onClose }: AuthModalProps) {
  setSuccess('Cuenta creada exitosamente');
  setTimeout(onClose, 500);
  }
- } catch (err: any) {
- const msg = err.code
- ? err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential'
+ } catch (err: unknown) {
+ const { code, message } = err as { code?: string; message?: string };
+ const msg = code
+ ? code === 'auth/user-not-found' || code === 'auth/invalid-credential'
  ? 'Correo o contraseña incorrectos'
- : err.code === 'auth/email-already-in-use'
+ : code === 'auth/email-already-in-use'
  ? 'Este correo ya está registrado'
- : err.code === 'auth/weak-password'
+ : code === 'auth/weak-password'
  ? 'La contraseña debe tener al menos 6 caracteres'
- : err.code === 'auth/invalid-email'
+ : code === 'auth/invalid-email'
  ? 'Correo electrónico inválido'
- : err.message || 'Error de autenticación'
- : err.message || 'Error de autenticación';
+ : message || 'Error de autenticación'
+ : message || 'Error de autenticación';
  setError(msg);
  } finally {
  setLoading(false);
@@ -195,8 +195,9 @@ export default function AuthModal({ onClose }: AuthModalProps) {
  await resetPassword(email);
  setResetSent(true);
  setSuccess('Correo de recuperación enviado. Revisa tu bandeja de entrada.');
- } catch (err: any) {
- const msg = err.code === 'auth/user-not-found'
+ } catch (err: unknown) {
+ const { code } = err as { code?: string };
+ const msg = code === 'auth/user-not-found'
  ? 'No hay cuenta asociada a este correo'
  : 'Error al enviar correo de recuperación';
  setError(msg);

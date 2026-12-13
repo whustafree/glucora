@@ -30,7 +30,9 @@ function loadPreferences(): Record<NotifType, boolean> {
       // Merge with defaults to handle new types
       return { ...getDefaults(), ...parsed };
     }
-  } catch {}
+  } catch {
+    // Corrupt or unavailable stored preferences: fall back to defaults.
+  }
   return getDefaults();
 }
 

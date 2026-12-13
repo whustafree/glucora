@@ -27,7 +27,6 @@ const typeFilterOptions = [
 ];
 
 const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const dayNamesFull = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
 function loadNotifications(): StoredNotification[] {
  try {

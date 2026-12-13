@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, Clock, UtensilsCrossed, Apple, Beef, Wheat, Droplets, Flame, Salad, Search, ChevronDown, ChevronUp, Info, ArrowLeft } from 'lucide-react';
-import type { DayMealPlan, Recipe, MealSlot } from '../types';
+import type { DayMealPlan, Recipe } from '../types';
 import { mealSlotLabels } from '../types';
 import { generateWeeklyMealPlan, getRecipesByMealSlot, searchRecipes, getMealSuggestionForGlucose } from '../utils/meals';
 
@@ -11,7 +11,7 @@ const igColors: Record<string, string> = {
 };
 
 export default function MealPlanner() {
- const [weekPlan] = useState<DayMealPlan[]>(() => generateWeeklyMealPlan(1800));
+ const [weekPlan] = useState<DayMealPlan[]>(() => generateWeeklyMealPlan());
  const [selectedDay, setSelectedDay] = useState(0);
  const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
  const [searchQuery, setSearchQuery] = useState('');
@@ -221,7 +221,7 @@ export default function MealPlanner() {
  </div>
 
  {/* Meals for the day */}
- {currentDay.meals.map((meal, i) => (
+ {currentDay.meals.map((meal) => (
  <div
  key={meal.slot}
  className="bg-gray-800 rounded-2xl shadow-sm border border-gray-700 overflow-hidden hover:shadow-md transition-all cursor-pointer"

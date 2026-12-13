@@ -1,7 +1,6 @@
 import { useState, useMemo } from 'react';
-import { Scale, ArrowDown, Dumbbell, Droplets, Moon, Apple, Beef, Wheat, Salad, Target, Info, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
+import { Scale, ArrowDown, Dumbbell, Droplets, Moon, Beef, Wheat, Salad, Target, Info, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
 import { loadProfile, calculateCalorieTargets, assessHealth, bmiCategoryLabels, getIdealWeightRange, generateDietRecommendation } from '../utils/health';
-import type { DietRecommendation } from '../types';
 
 export default function DietPlan() {
  const profile = useMemo(() => loadProfile(), []);

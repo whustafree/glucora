@@ -99,7 +99,7 @@ export async function saveTokenToFirestore(uid: string, token: string): Promise<
  * @returns Función para desuscribirse.
  */
 export function onForegroundMessage(
-  callback: (payload: { title?: string; body?: string; data?: any }) => void
+  callback: (payload: { title?: string; body?: string; data?: Record<string, string> }) => void
 ): () => void {
   if (!messagingInstance) {
     try {

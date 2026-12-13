@@ -1,4 +1,4 @@
-import { useState, useRef, type ReactNode, useCallback, useEffect } from 'react';
+import { useState, useRef, type ReactNode, useEffect } from 'react';
 import { RefreshCw } from 'lucide-react';
 
 interface PullToRefreshProps {

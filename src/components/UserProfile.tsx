@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { User, Ruler, Weight, Cake, Activity, Heart, AlertTriangle, Target, Flame, Droplets, ChevronDown, ChevronUp, Save, Edit3, Cloud, CloudOff, RefreshCw, Trash2, AlertCircle, Lock, LogOut, DownloadCloud, UploadCloud } from 'lucide-react';
+import { User, Ruler, Weight, Cake, Activity, Heart, AlertTriangle, Target, Flame, Save, Edit3, Cloud, CloudOff, RefreshCw, Trash2, AlertCircle, Lock, LogOut, DownloadCloud, UploadCloud } from 'lucide-react';
 import PullToRefresh from './PullToRefresh';
 import SkeletonLoader from './SkeletonLoader';
 import ConfirmModal from './ConfirmModal';
@@ -8,7 +8,10 @@ import { genderLabels, activityLabels, diabetesTypeLabels } from '../types';
 import { saveProfile, loadProfile, assessHealth, bmiCategoryLabels, bmiCategoryColors, riskLevelLabels, riskLevelColors } from '../utils/health';
 import { useAuth } from '../contexts/AuthContext';
 import { saveProfileToCloud, loadProfileFromCloud } from '../utils/profileSync';
-import { isFirebaseConfigured } from '../firebase/config';
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  return (err as { message?: string } | null | undefined)?.message || fallback;
+}
 
 export default function UserProfileSection() {
  const { user: authUser, firebaseReady: fbReady, deleteAccount, logout } = useAuth();
@@ -82,9 +85,9 @@ export default function UserProfileSection() {
  ' Asegúrate de haber guardado el perfil (botón"Crear Perfil") en el otro dispositivo para que se suba a la nube.');
  return false;
  }
- } catch (err: any) {
+ } catch (err: unknown) {
  setCloudStatus('offline');
- setCloudError(`Error de conexión: ${err?.message || 'No se pudo conectar con Firebase. Verifica tu conexión a internet.'}`);
+ setCloudError(`Error de conexión: ${getErrorMessage(err, 'No se pudo conectar con Firebase. Verifica tu conexión a internet.')}`);
  return false;
  } finally {
  setCloudSyncing(false);
@@ -128,10 +131,10 @@ export default function UserProfileSection() {
  setCloudStatus('idle');
  }
  setInitialSyncDone(true);
- }).catch((err: any) => {
+ }).catch((err: unknown) => {
  cloudInitDone.current = true;
  setCloudStatus('offline');
- setCloudError(`Error al sincronizar: ${err?.message || 'No se pudo conectar con Firebase.'}`);
+ setCloudError(`Error al sincronizar: ${getErrorMessage(err, 'No se pudo conectar con Firebase.')}`);
  setInitialSyncDone(true);
  });
  // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -170,12 +173,13 @@ export default function UserProfileSection() {
  await deleteAccount(deletePassword);
  // La redirección ocurre automáticamente cuando el usuario es eliminado
  // El estado de auth cambia y la UI se actualiza sola
- } catch (err: any) {
- const msg = err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential'
+ } catch (err: unknown) {
+ const { code, message } = err as { code?: string; message?: string };
+ const msg = code === 'auth/wrong-password' || code === 'auth/invalid-credential'
  ? 'Contraseña incorrecta'
- : err.code === 'auth/requires-recent-login'
+ : code === 'auth/requires-recent-login'
  ? 'Por seguridad, cierra sesión y vuelve a iniciarla antes de eliminar tu cuenta'
- : err.message || 'Error al eliminar la cuenta';
+ : message || 'Error al eliminar la cuenta';
  setDeleteError(msg);
  } finally {
  setDeleting(false);
@@ -196,9 +200,9 @@ export default function UserProfileSection() {
  }
  setCloudStatus('synced');
  return true;
- } catch (err: any) {
+ } catch (err: unknown) {
  setCloudStatus('offline');
- setCloudError(`Error al subir: ${err?.message || 'No se pudo conectar con Firebase.'}`);
+ setCloudError(`Error al subir: ${getErrorMessage(err, 'No se pudo conectar con Firebase.')}`);
  return false;
  }
  }, [user?.uid, firebaseReady, profile]);  // ─── LOADING (mientras se sincroniza desde la nube) ───

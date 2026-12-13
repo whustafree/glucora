@@ -1,5 +1,4 @@
 import type { Recipe, DayMealPlan, MealSlot, NutritionInfo } from '../types';
-import { generateId } from './helpers';
 
 // ─── RECETAS BASE (Todas diabético-friendly) ───
 
@@ -419,16 +418,7 @@ function sumNutrition(nutritions: NutritionInfo[]): NutritionInfo {
   };
 }
 
-function shuffleArray<T>(arr: T[]): T[] {
-  const shuffled = [...arr];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  return shuffled;
-}
-
-export function generateWeeklyMealPlan(calorieTarget: number): DayMealPlan[] {
+export function generateWeeklyMealPlan(): DayMealPlan[] {
   const slots: MealSlot[] = ['desayuno', 'snack_am', 'almuerzo', 'snack_pm', 'cena'];
 
   return dayNames.map((dayName, dayIndex) => {

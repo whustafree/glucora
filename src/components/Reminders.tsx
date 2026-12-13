@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Bell, BellOff, Clock, PlusCircle, Trash2, Save, CalendarDays, Activity, Cloud, CloudOff, RefreshCw, Smartphone, CheckCircle2 } from 'lucide-react';
+import { Bell, BellOff, PlusCircle, Trash2, Save, Activity, Cloud, CloudOff, RefreshCw, Smartphone, CheckCircle2 } from 'lucide-react';
 import PullToRefresh from './PullToRefresh';
 import type { Reminder, ReminderType } from '../types';
 import { reminderTypeLabels, reminderTypeIcons } from '../types';
@@ -222,7 +222,9 @@ export default function Reminders() {
  gain.gain.value = 0.3;
  osc.start();
  osc.stop(ctx.currentTime + 0.15);
- } catch {}
+ } catch {
+ // AudioContext may be unavailable; the reminder notification still shows.
+ }
  }
  setTimeout(() => notif.close(), 5000);
  }

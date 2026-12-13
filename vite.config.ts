@@ -49,19 +49,11 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
+        // Never cache authenticated API responses: they contain personal
+        // health data that would survive logout in Cache Storage. The app's
+        // source of truth is localStorage; only static/public assets are
+        // cached at runtime (build assets are already precached by globPatterns).
         runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/firestore\.googleapis\.com\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'firestore-cache',
-              expiration: {
-                maxEntries: 50,
-                maxAgeSeconds: 60 * 60 * 24, // 1 day
-              },
-              networkTimeoutSeconds: 5,
-            },
-          },
           {
             urlPattern: /^https:\/\/www\.gstatic\.com\/firebasejs\/.*/i,
             handler: 'CacheFirst',
@@ -74,27 +66,19 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /^https:\/\/firebasestorage\.googleapis\.com\/.*/i,
-            handler: 'NetworkFirst',
+            urlPattern: ({ request, sameOrigin }) =>
+              sameOrigin &&
+              (request.destination === 'script' ||
+                request.destination === 'style' ||
+                request.destination === 'font' ||
+                request.destination === 'image'),
+            handler: 'CacheFirst',
             options: {
-              cacheName: 'firebase-storage-cache',
-              expiration: {
-                maxEntries: 50,
-                maxAgeSeconds: 60 * 60 * 24 * 7, // 7 days
-              },
-              networkTimeoutSeconds: 5,
-            },
-          },
-          {
-            urlPattern: /.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'app-cache',
+              cacheName: 'static-assets-cache',
               expiration: {
                 maxEntries: 200,
-                maxAgeSeconds: 60 * 60 * 24, // 1 day
+                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
               },
-              networkTimeoutSeconds: 5,
             },
           },
         ],

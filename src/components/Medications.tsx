@@ -29,12 +29,6 @@ function saveMedications(medications: Medication[]): void {
 
 const DOSAGE_UNITS = ['mg', 'g', 'ml', 'UI', 'mcg', 'tabletas'] as const;
 
-function requestNotificationPermission() {
- if ('Notification' in window && Notification.permission === 'default') {
- Notification.requestPermission();
- }
-}
-
 function playAlarmSound() {
  try {
  const ctx = new AudioContext();
@@ -59,7 +53,9 @@ function playAlarmSound() {
  osc2.start();
  osc2.stop(ctx2.currentTime + 0.3);
  }, 600);
- } catch {}
+ } catch {
+ // AudioContext may be blocked; alarms still show visually and via notifications.
+ }
 }
 
 // Group medications by their next dose time (rounded to minute)
@@ -401,7 +397,7 @@ export default function Medications() {
  ¡{dueCount} medicamento{dueCount > 1 ? 's' : ''} para tomar ahora!
  </p>
  <div className="mt-1 space-y-0.5">
- {medWithDoseInfo.filter(m => m.isDue).map(({ med, nextTime }) => (
+ {medWithDoseInfo.filter(m => m.isDue).map(({ med }) => (
  <p key={med.id} className="text-xs text-red-400">
  {med.name} — {med.dosage}
  </p>

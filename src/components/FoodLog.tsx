@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
-import { UtensilsCrossed, Plus, X, Search, Trash2, Apple, Beef, Wheat, Droplets, Timer, TrendingUp, ChevronDown, ChevronUp, Inbox } from 'lucide-react';
+import { UtensilsCrossed, Plus, Search, Trash2, Apple, Wheat, Timer, TrendingUp, ChevronDown, ChevronUp, Inbox } from 'lucide-react';
 import PullToRefresh from './PullToRefresh';
 import EmptyState from './EmptyState';
 import type { FoodLogEntry, FoodLogMealType } from '../types';

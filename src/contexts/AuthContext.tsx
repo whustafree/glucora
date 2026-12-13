@@ -72,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
  // Si Firebase no está configurado, verificar demo user
  const demoUser = getDemoUser();
  if (demoUser) {
- setUser(demoUser as any);
+ setUser(demoUser);
  setIsDemo(true);
  }
  setLoading(false);
@@ -87,7 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
  // Si no hay usuario de Firebase, verificar demo
  const demoUser = getDemoUser();
  if (demoUser) {
- setUser(demoUser as any);
+ setUser(demoUser);
  setIsDemo(true);
  } else {
  setUser(null);
@@ -172,7 +172,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
  'diabetes-app-reminders',
  ];
  keysToRemove.forEach(key => localStorage.removeItem(key));
- } catch {}
+ } catch {
+ // Local storage cleanup is best-effort; account deletion continues regardless.
+ }
 
  // Eliminar la cuenta de Firebase Auth
  await deleteUser(currentUser);
@@ -202,11 +204,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
  try {
  const auth = getFirebaseAuth();
  await signOut(auth);
- } catch {}
+ } catch {
+ // Already signed out or sign-out failed; proceed with local demo session.
+ }
  }
  saveDemoUser();
  setIsDemo(true);
- setUser(getDemoUser() as any);
+ setUser(getDemoUser());
  };
 
  return (

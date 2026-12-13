@@ -13,7 +13,7 @@ const RETRY_DELAY_MS = 800;
  * Soluciona el error "Target ID already exists" que ocurre cuando múltiples
  * componentes llaman getDoc() sobre el mismo documento al mismo tiempo.
  */
-const pendingDocReads = new Map<string, Promise<any>>();
+const pendingDocReads = new Map<string, Promise<CloudData<unknown> | null>>();
 
 function getDocCacheKey(uid: string, collectionName: string): string {
   return `${uid}:${collectionName}`;
@@ -29,10 +29,13 @@ function delay(ms: number): Promise<void> {
  * que el SDK entre en un bucle infinito. Cuando ocurre, debemos
  * marcar Firestore como no disponible y usar solo REST API.
  */
-function isInternalAssertionError(err: any): boolean {
+type FirestoreErrorShape = { message?: string; code?: string };
+
+function isInternalAssertionError(err: unknown): boolean {
+  const e = err as FirestoreErrorShape | null | undefined;
   return (
-    err?.message?.includes?.('INTERNAL ASSERTION FAILED') ||
-    err?.message?.includes?.('Unexpected state') ||
+    e?.message?.includes?.('INTERNAL ASSERTION FAILED') === true ||
+    e?.message?.includes?.('Unexpected state') === true ||
     false
   );
 }
@@ -40,11 +43,12 @@ function isInternalAssertionError(err: any): boolean {
 /**
  * Detecta si un error de Firestore es por estar offline.
  */
-function isOfflineError(err: any): boolean {
+function isOfflineError(err: unknown): boolean {
+  const e = err as FirestoreErrorShape | null | undefined;
   return (
-    err?.message?.includes?.('client is offline') ||
-    err?.message?.includes?.('offline') ||
-    err?.code === 'unavailable'
+    e?.message?.includes?.('client is offline') === true ||
+    e?.message?.includes?.('offline') === true ||
+    e?.code === 'unavailable'
   );
 }
 
@@ -54,10 +58,11 @@ function isOfflineError(err: any): boolean {
  * para crear un watch target que ya existe. Es un bug conocido del SDK.
  * Cuando ocurre, debemos irnos inmediatamente a REST API.
  */
-function isTargetIdExistsError(err: any): boolean {
+function isTargetIdExistsError(err: unknown): boolean {
+  const e = err as FirestoreErrorShape | null | undefined;
   return (
-    err?.message?.includes?.('Target ID already exists') ||
-    err?.code === 'firestore/target-id-exists'
+    e?.message?.includes?.('Target ID already exists') === true ||
+    e?.code === 'firestore/target-id-exists'
   );
 }
 
@@ -98,7 +103,7 @@ export async function saveToCloud<T>(
         updatedAt: new Date().toISOString(),
       } satisfies CloudData<T>);
       return true;
-    } catch (err: any) {
+    } catch (err: unknown) {
       // Error de aserción interna — Firestore SDK no es confiable, marcar como fallido
       if (isInternalAssertionError(err)) {
         console.error('[SDK] Error interno de Firestore SDK, deshabilitando SDK y usando REST API');
@@ -165,7 +170,7 @@ export async function loadFromCloud<T>(
           const snapshot = await getDoc(ref);
           if (!snapshot.exists()) return null;
           return snapshot.data() as CloudData<T>;
-        } catch (err: any) {
+        } catch (err: unknown) {
           // Error de aserción interna — Firestore SDK no es confiable
           if (isInternalAssertionError(err)) {
             console.error('[SDK] Error interno de Firestore SDK, deshabilitando SDK y usando REST API');

@@ -1,6 +1,6 @@
 import type { GlucoseEntry } from '../types';
 import { mealLabels } from '../types';
-import { getGlucoseStatus, formatDate, formatTime, deleteEntry } from '../utils/helpers';
+import { getGlucoseStatus, formatTime, deleteEntry } from '../utils/helpers';
 import { Trash2, Syringe, Apple, Clock, Activity } from 'lucide-react';
 import EmptyState from './EmptyState';
 

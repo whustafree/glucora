@@ -16,13 +16,25 @@ const Reminders = lazy(() => import('./components/Reminders'));
 const Medications = lazy(() => import('./components/Medications'));
 const SettingsPage = lazy(() => import('./components/SettingsPage'));
 const FoodLog = lazy(() => import('./components/FoodLog'));
-import NotificationsPage, { persistNotification, getUnreadCount, markAllNotificationsRead } from './components/NotificationsPage';
+import NotificationsPage, { persistNotification, markAllNotificationsRead } from './components/NotificationsPage';
 import { initPushNotifications, onForegroundMessage } from './utils/notifications';
 import { initNotificationScheduler } from './utils/notificationScheduler';
 import { addActivity } from './utils/activityLog';
 import { useNetworkStatus } from './utils/networkStatus';
 
 type Section = 'dashboard' | 'profile' | 'meals' | 'diet' | 'medications' | 'reminders' | 'notifications' | 'settings' | 'foodlog';
+
+// Badging API is not part of the standard Navigator type in this TS lib target.
+type NavigatorWithBadge = Navigator & {
+  setAppBadge?: (count?: number) => Promise<void>;
+  clearAppBadge?: () => Promise<void>;
+};
+
+// beforeinstallprompt is a browser-specific event, not in the standard Event map.
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 const navItems: { id: Section; label: string; icon: typeof Activity }[] = [
  { id: 'dashboard', label: 'Dashboard', icon: Activity },
@@ -122,7 +134,9 @@ export default function App() {
  gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
  osc.start();
  osc.stop(ctx.currentTime + 0.4);
- } catch {}
+ } catch {
+ // AudioContext may be unavailable or blocked; notifications still work without sound.
+ }
 
  setTimeout(() => setNotification(null), 5000);
  });
@@ -140,18 +154,22 @@ export default function App() {
  useEffect(() => {
  try {
  if (unreadCount > 0) {
- (navigator as any).setAppBadge?.(unreadCount);
+ (navigator as NavigatorWithBadge).setAppBadge?.(unreadCount);
  } else {
- (navigator as any).clearAppBadge?.();
+ (navigator as NavigatorWithBadge).clearAppBadge?.();
  }
- } catch {}
+ } catch {
+ // Badging API is not supported in every browser; ignore failures.
+ }
  }, [unreadCount]);
 
  const markAllRead = () => {
  setUnreadCount(0);
  markAllNotificationsRead();
  // Badging API: limpiar badge
- try { (navigator as any).clearAppBadge?.(); } catch {}
+ try { (navigator as NavigatorWithBadge).clearAppBadge?.(); } catch {
+ // Badging API is best-effort; ignore failures.
+ }
  };
 
  // Cerrar menú de usuario al hacer clic fuera
@@ -171,7 +189,9 @@ export default function App() {
  addActivity({ type: 'logout', label: 'Cierre de sesión' });
  await logout();
  setShowLogoutConfirm(false);
- } catch {}
+ } catch {
+ // Logout may fail if already signed out; still reset the loading flag.
+ }
  setLoggingOut(false);
  };
 
@@ -472,7 +492,6 @@ export default function App() {
  {/* Notificación toast mejorada */}
  {notification && (
  <ToastNotification
- id={notification.id}
  title={notification.title}
  body={notification.body}
  type={notification.type}
@@ -539,8 +558,7 @@ function getNotifStyle(type?: string) {
 
 // ─── Toast de Notificación con swipe ───
 
-function ToastNotification({ id, title, body, type, onDismiss }: {
- id: string;
+function ToastNotification({ title, body, type, onDismiss }: {
  title: string;
  body?: string;
  type?: string;
@@ -615,13 +633,13 @@ function ToastNotification({ id, title, body, type, onDismiss }: {
 
 // PWA Install Prompt Component
 function PWAInstallPrompt() {
- const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+ const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
  const [showPrompt, setShowPrompt] = useState(false);
 
  useEffect(() => {
  const handler = (e: Event) => {
  e.preventDefault();
- setDeferredPrompt(e);
+ setDeferredPrompt(e as BeforeInstallPromptEvent);
  setShowPrompt(true);
  };
  window.addEventListener('beforeinstallprompt', handler);
