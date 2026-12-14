@@ -9,6 +9,9 @@ import type {
   Gender,
   ActivityLevel,
 } from '../types';
+import { getAuth } from 'firebase/auth';
+import { getFirebaseApp, isFirebaseConfigured } from '../firebase/config';
+import { attachUserTimezone, syncUserTimezoneToCloud } from './notificationTimezone';
 
 // ─── BMI ───
 
@@ -348,5 +351,11 @@ export function loadProfile(): UserProfile | null {
 }
 
 export function saveProfile(profile: UserProfile): void {
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  // La Cloud Function de recordatorios lee `timezone` desde el perfil.
+  const withTimezone = attachUserTimezone(profile);
+  localStorage.setItem(PROFILE_KEY, JSON.stringify(withTimezone));
+  if (isFirebaseConfigured()) {
+    const uid = getAuth(getFirebaseApp()).currentUser?.uid;
+    if (uid) void syncUserTimezoneToCloud(uid, withTimezone.timezone);
+  }
 }

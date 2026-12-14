@@ -16,6 +16,8 @@ import { saveGlucoseToCloud, loadGlucoseFromCloud, mergeGlucose } from '../utils
 import { calculateHealthScore, getWeeklyTrend } from '../utils/healthScore';
 import { classifyGlucose, loadTargets, type GlucoseStatus } from '../utils/glucoseTargets';
 import { TrendingUp, TrendingDown, Minus, BarChart3, Droplets } from 'lucide-react';
+import { useUI } from '../contexts/UIContext';
+import { formatGlucose, formatGlucoseRange } from '../utils/glucoseUnits';
 
 type DashboardSection = 'dashboard' | 'profile' | 'meals' | 'diet' | 'medications' | 'reminders' | 'settings';
 
@@ -36,6 +38,7 @@ const glucoseTone: Record<GlucoseStatus, {
 };
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
+ const { t, unit } = useUI();
  const { user, firebaseReady } = useAuth();
  const { profile, assessment, medications, reminders, greeting, GreetingIcon, upcomingMeds, todayReminders } = useAppData();
 
@@ -221,26 +224,26 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${tone.dot}`} />
   </span>
   <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
-  Glucosa en Vivo
+  {t('dashboard.liveGlucose')}
   </span>
   </div>
   <div className="flex items-baseline gap-2 mt-1">
-  <span className={`text-3xl font-extrabold count-up ${tone.text}`}>{liveGlucose}</span>
-  <span className="text-sm font-medium text-gray-400">mg/dL</span>
+  <span className={`text-3xl font-extrabold count-up ${tone.text}`}>{formatGlucose(liveGlucose, unit, false)}</span>
+  <span className="text-sm font-medium text-gray-400">{unit}</span>
   <span className={`text-xs font-semibold ml-1 ${tone.text}`}>
   {tone.emoji} {tone.label}
   </span>
   </div>
   <div className="flex items-center gap-2 mt-1.5 flex-wrap">
   <span className="text-[11px] text-gray-400">
-  Objetivo: {targets.fastingMin}–{targets.fastingMax} mg/dL
+  {t('common.goal')}: {formatGlucoseRange(targets.fastingMin, targets.fastingMax, unit)}
   </span>
   <button
   type="button"
   onClick={() => onNavigate?.('settings')}
   className="text-[11px] font-semibold text-blue-400 hover:text-blue-300 underline underline-offset-2"
   >
-  Ajustar metas
+  {t('common.adjustTargets')}
   </button>
   </div>
   </div>
@@ -273,7 +276,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  <span className="text-sm font-medium text-blue-200">{greeting.text}</span>
  </div>
  <h1 className="text-2xl sm:text-3xl font-extrabold mt-1 leading-tight">
- {profile ? profile.name : (user?.displayName || 'Bienvenido')}
+ {profile ? profile.name : (user?.displayName || t('dashboard.welcome'))}
  </h1>
  <p className="text-blue-200 text-sm mt-1 max-w-md">
  {profile
@@ -289,7 +292,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  {cloudStatus === 'synced' && <Cloud className="w-3 h-3 text-green-300"/>}
  {cloudStatus === 'offline' && <CloudOff className="w-3 h-3 text-gray-300"/>}
  <span className="text-[10px] font-medium text-white/80">
- {cloudStatus === 'syncing' ? 'Sincronizando...' : cloudStatus === 'synced' ? 'En la nube' : 'Local'}
+ {cloudStatus === 'syncing' ? t('common.syncing') : cloudStatus === 'synced' ? t('common.cloud') : t('common.local')}
  </span>
  </div>
  )}
@@ -300,7 +303,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  className="flex items-center gap-1.5 bg-white/5 backdrop-blur-sm hover:bg-white/25 rounded-xl px-4 py-2 text-xs font-semibold transition-all active:scale-95"
  >
  <UserPlus className="w-4 h-4"/>
- Crear mi perfil
+ {t('dashboard.createProfile')}
  </button>
  )}
  </div>
@@ -315,21 +318,21 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  <p className="text-[10px] text-blue-200/80">{bmiCategoryLabels[assessment.bmiCategory]}</p>
  </div>
  <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3">
- <p className="text-[10px] font-semibold text-blue-200 uppercase tracking-wider">Grasa Corporal</p>
+ <p className="text-[10px] font-semibold text-blue-200 uppercase tracking-wider">{t('dashboard.bodyFat')}</p>
  <p className="text-lg font-bold mt-0.5">{assessment.bodyFatPercentage}%</p>
  <p className="text-[10px] text-blue-200/80">{assessment.bodyFatCategory}</p>
  </div>
  <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3">
- <p className="text-[10px] font-semibold text-blue-200 uppercase tracking-wider">Metabolismo</p>
+ <p className="text-[10px] font-semibold text-blue-200 uppercase tracking-wider">{t('dashboard.metabolism')}</p>
  <p className="text-lg font-bold mt-0.5">{assessment.tdee}</p>
  <p className="text-[10px] text-blue-200/80">kcal/día</p>
  </div>
  <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3">
- <p className="text-[10px] font-semibold text-blue-200 uppercase tracking-wider">Riesgo</p>
+ <p className="text-[10px] font-semibold text-blue-200 uppercase tracking-wider">{t('dashboard.risk')}</p>
  <p className={`text-lg font-bold mt-0.5 ${assessment.riskLevel === 'bajo' ? 'text-green-300' : assessment.riskLevel === 'moderado' ? 'text-yellow-300' : 'text-red-300'}`}>
  {riskLevelLabels[assessment.riskLevel]}
  </p>
- <p className="text-[10px] text-blue-200/80">Evaluación de salud</p>
+ <p className="text-[10px] text-blue-200/80">{t('dashboard.healthAssessment')}</p>
  </div>
  </div>
  )}
@@ -350,17 +353,17 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  <div className="card-enter bg-gradient-to-r from-blue-50 to-indigo-50 from-blue-900/20 to-indigo-900/20 rounded-2xl p-6 border border-blue-100 border-blue-800/50 text-center">
  <Sparkles className="w-10 h-10 text-blue-400 mx-auto mb-3"/>
  <h2 className="text-lg font-bold text-white mb-2">
- Personaliza tu experiencia
+ {t('dashboard.personalize')}
  </h2>
  <p className="text-sm text-gray-400 max-w-md mx-auto mb-4">
- Crea tu perfil de salud para recibir recomendaciones personalizadas, seguimiento de métricas y un plan adaptado a tu condición.
+ {t('dashboard.personalizeDesc')}
  </p>
  <button
  onClick={() => onNavigate?.('profile')}
  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold hover:from-blue-700 hover:to-indigo-700 shadow-lg shadow-blue-900/50 transition-all active:scale-95"
  >
  <UserPlus className="w-5 h-5"/>
- Crear mi perfil ahora
+ {t('dashboard.createProfileNow')}
  <ChevronRight className="w-4 h-4"/>
  </button>
  </div>
@@ -373,11 +376,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  <div className="flex items-center justify-between mb-3">
  <h3 className="text-sm font-bold text-white flex items-center gap-2">
  <Pill className="w-4 h-4 text-emerald-500"/>
- Próximas dosis
+ {t('dashboard.upcomingDoses')}
  </h3>
  {medications.length > 0 && (
  <button onClick={() => onNavigate?.('medications')} className="text-[10px] font-semibold text-emerald-400 hover:text-emerald-600 transition-colors">
- Ver todas
+ {t('common.viewAll')}
  </button>
  )}
  </div>
@@ -385,12 +388,12 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  {medications.length === 0 ? (
  <div className="text-center py-4">
  <Pill className="w-8 h-8 text-gray-300 text-gray-400 mx-auto mb-2"/>
- <p className="text-xs text-gray-400 text-gray-500">No hay medicamentos registrados</p>
+ <p className="text-xs text-gray-400 text-gray-500">{t('meds.empty')}</p>
  <button
  onClick={() => onNavigate?.('medications')}
  className="text-xs text-emerald-400 font-semibold hover:underline mt-1 inline-block"
  >
- Agregar medicamentos
+ {t('dashboard.addMedications')}
  </button>
  </div>
  ) : upcomingMeds.length === 0 ? (
@@ -399,8 +402,8 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  <Timer className="w-4 h-4 text-green-500"/>
  </div>
  <div>
- <p className="text-sm font-medium text-gray-300">Al día</p>
- <p className="text-xs text-gray-400 text-gray-500">Todas las dosis están al día</p>
+ <p className="text-sm font-medium text-gray-300">{t('dashboard.allCaughtUp')}</p>
+ <p className="text-xs text-gray-400 text-gray-500">{t('dashboard.allDosesCaughtUp')}</p>
  </div>
  </div>
  ) : (
@@ -426,7 +429,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  </div>
  <div className="text-right flex-shrink-0">
  {isDue ? (
- <span className="text-[10px] font-bold text-red-500">¡Ahora!</span>
+ <span className="text-[10px] font-bold text-red-500">{t('common.now')}</span>
  ) : (
  <>
  <p className="text-xs font-bold text-gray-300">
@@ -447,11 +450,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  <div className="flex items-center justify-between mb-3">
  <h3 className="text-sm font-bold text-white flex items-center gap-2">
  <Bell className="w-4 h-4 text-purple-500"/>
- Recordatorios de hoy
+ {t('dashboard.todayReminders')}
  </h3>
  {reminders.length > 0 && (
  <button onClick={() => onNavigate?.('reminders')} className="text-[10px] font-semibold text-purple-400 hover:text-purple-600 transition-colors">
- Ver todos
+ {t('common.viewAll')}
  </button>
  )}
  </div>
@@ -459,12 +462,12 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  {todayReminders.length === 0 ? (
  <div className="text-center py-4">
  <Bell className="w-8 h-8 text-gray-300 text-gray-400 mx-auto mb-2"/>
- <p className="text-xs text-gray-400 text-gray-500">No hay recordatorios para hoy</p>
+ <p className="text-xs text-gray-400 text-gray-500">{t('dashboard.noRemindersToday')}</p>
  <button
  onClick={() => onNavigate?.('reminders')}
  className="text-xs text-purple-400 font-semibold hover:underline mt-1 inline-block"
  >
- Crear recordatorios
+ {t('dashboard.createReminders')}
  </button>
  </div>
  ) : (
@@ -502,7 +505,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  onClick={() => onNavigate?.('reminders')}
  className="w-full text-center text-[10px] font-semibold text-purple-400 hover:text-purple-600 py-1 transition-colors"
  >
- +{todayReminders.length - 4} recordatorios más
+ +{todayReminders.length - 4} {t('dashboard.moreReminders')}
  </button>
  )}
  </div>
@@ -515,12 +518,12 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  <div className="flex items-center justify-between mb-4">
  <h3 className="text-base font-bold text-white flex items-center gap-2">
  <Activity className="w-5 h-5 text-blue-500"/>
- Monitoreo de Glucosa
+ {t('dashboard.glucoseMonitoring')}
  </h3>
  {profile && assessment && (
  <div className="hidden sm:flex items-center gap-2 text-xs text-gray-400 text-gray-500">
  <Heart className="w-3.5 h-3.5 text-red-400"/>
- <span>Objetivo: {targets.fastingMin}–{targets.fastingMax} mg/dL</span>
+ <span>{t('common.goal')}: {formatGlucoseRange(targets.fastingMin, targets.fastingMax, unit)}</span>
  </div>
  )}
  </div>
@@ -536,8 +539,8 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  {/* Tab Navigation */}
  <div className="flex gap-1 bg-gray-700 bg-gray-800/50 rounded-2xl p-1.5 mt-4">
  {[
- { id: 'dashboard' as const, label: 'Gráfica', icon: LayoutDashboard },
- { id: 'history' as const, label: 'Historial', icon: History },
+ { id: 'dashboard' as const, label: t('dashboard.chart'), icon: LayoutDashboard },
+ { id: 'history' as const, label: t('dashboard.history'), icon: History },
  ].map((tab) => {
  const Icon = tab.icon;
  return (
@@ -566,7 +569,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  <div className="mt-4">
  <h4 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
  <History className="w-4 h-4 text-blue-500"/>
- Historial de Mediciones
+ {t('dashboard.historyTitle')}
  </h4>
  <GlucoseLog entries={entries} onEntryDeleted={handleEntryDeleted} />
  </div>
@@ -579,18 +582,18 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  <div className="flex items-center justify-between mb-3">
  <h3 className="text-sm font-bold text-white flex items-center gap-2">
  <Target className="w-4 h-4 text-green-500"/>
- Tus metas de salud
+ {t('dashboard.healthGoals')}
  </h3>
  <button
  onClick={() => onNavigate?.('profile')}
  className="text-[10px] font-semibold text-blue-400 hover:text-blue-400 transition-colors"
  >
- Ver perfil completo
+ {t('dashboard.viewFullProfile')}
  </button>
  </div>
  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
  <div className="bg-blue-900/20 rounded-xl p-3">
- <p className="text-[10px] font-semibold text-blue-400 uppercase tracking-wider">Peso ideal</p>
+ <p className="text-[10px] font-semibold text-blue-400 uppercase tracking-wider">{t('dashboard.idealWeight')}</p>
  <p className="text-sm font-bold text-blue-300 mt-1">
  {assessment.idealWeightRange.min} - {assessment.idealWeightRange.max} kg
  </p>
@@ -599,11 +602,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  ? `Meta: perder ${Math.round(profile.weight - assessment.idealWeightRange.max)} kg`
  : profile.weight < assessment.idealWeightRange.min
  ? `Meta: ganar ${Math.round(assessment.idealWeightRange.min - profile.weight)} kg`
- : '¡Estás en tu rango!'}
+ : t('dashboard.inYourRange')}
  </p>
  </div>
  <div className="bg-purple-900/20 rounded-xl p-3">
- <p className="text-[10px] font-semibold text-purple-400 uppercase tracking-wider">Grasa saludable</p>
+ <p className="text-[10px] font-semibold text-purple-400 uppercase tracking-wider">{t('dashboard.healthyFat')}</p>
  <p className="text-sm font-bold text-purple-300 mt-1">
  {assessment.healthyBodyFatRange.min}% - {assessment.healthyBodyFatRange.max}%
  </p>
@@ -612,7 +615,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  </p>
  </div>
  <div className="bg-orange-900/20 rounded-xl p-3">
- <p className="text-[10px] font-semibold text-orange-400 uppercase tracking-wider">Calorías diarias</p>
+ <p className="text-[10px] font-semibold text-orange-400 uppercase tracking-wider">{t('dashboard.dailyCalories')}</p>
  <p className="text-sm font-bold text-orange-300 mt-1">
  {assessment.tdee} kcal
  </p>
@@ -629,7 +632,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  assessment.riskLevel === 'bajo' ? 'text-green-500' :
  assessment.riskLevel === 'moderado' ? 'text-yellow-500' :
  'text-red-500'
- }`}>Nivel de riesgo</p>
+ }`}>{t('dashboard.riskLevel')}</p>
  <p className={`text-sm font-bold mt-1 ${
  assessment.riskLevel === 'bajo' ? 'text-green-300' :
  assessment.riskLevel === 'moderado' ? 'text-yellow-300' :
@@ -658,6 +661,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 // ─── MONTHLY COMPARISON CARD ───
 
 function MonthlyComparisonCard({ entries }: { entries: GlucoseEntry[] }) {
+ const { t, unit } = useUI();
  const now = new Date();
  const currentMonth = now.getMonth();
  const currentYear = now.getFullYear();
@@ -697,14 +701,14 @@ function MonthlyComparisonCard({ entries }: { entries: GlucoseEntry[] }) {
 
  const TrendIcon = diffAvg < 0 ? TrendingDown : diffAvg > 0 ? TrendingUp : Minus;
  const trendColor = diffAvg < 0 ? 'text-green-500' : diffAvg > 0 ? 'text-red-500' : 'text-gray-400';
- const trendLabel = diffAvg < 0 ? 'Mejor (↓ glucosa)' : diffAvg > 0 ? 'Peor (↑ glucosa)' : 'Sin cambio';
+ const trendLabel = diffAvg < 0 ? t('dashboard.better') : diffAvg > 0 ? t('dashboard.worse') : t('dashboard.noChange');
 
  return (
  <div className="card-hover bg-gray-800 rounded-2xl p-5 shadow-sm border border-gray-700">
  <div className="flex items-center justify-between mb-4">
  <h3 className="text-sm font-bold text-white flex items-center gap-2">
  <BarChart3 className="w-5 h-5 text-indigo-500"/>
- Comparativa Mensual
+ {t('dashboard.monthlyComparison')}
  </h3>
  <div className={`flex items-center gap-1.5 text-xs font-semibold ${trendColor}`}>
  <TrendIcon className="w-4 h-4"/>
@@ -716,16 +720,16 @@ function MonthlyComparisonCard({ entries }: { entries: GlucoseEntry[] }) {
  {/* Header row */}
  <div className="hidden sm:block"/>
  <div className="text-center">
- <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">Promedio</p>
+ <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">{t('common.average')}</p>
  </div>
  <div className="text-center">
- <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">En rango</p>
+ <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">{t('common.inRange')}</p>
  </div>
  <div className="text-center">
- <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">Mediciones</p>
+ <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">{t('common.readings')}</p>
  </div>
  <div className="text-center">
- <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">Rango</p>
+ <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">{t('common.range')}</p>
  </div>
 
  {/* Previous month */}
@@ -735,7 +739,7 @@ function MonthlyComparisonCard({ entries }: { entries: GlucoseEntry[] }) {
  </div>
  <div className="text-center">
  <p className="text-sm font-bold text-gray-300 text-gray-200">
- {previous.avg > 0 ? `${previous.avg} mg/dL` : '—'}
+ {previous.avg > 0 ? formatGlucose(previous.avg, unit) : '—'}
  </p>
  </div>
  <div className="text-center">
@@ -748,7 +752,7 @@ function MonthlyComparisonCard({ entries }: { entries: GlucoseEntry[] }) {
  </div>
  <div className="text-center">
  <p className="text-xs font-medium text-gray-400">
- {previous.readings > 0 ? `${previous.min}-${previous.max}` : '—'}
+ {previous.readings > 0 ? `${formatGlucose(previous.min, unit, false)}-${formatGlucose(previous.max, unit, false)}` : '—'}
  </p>
  </div>
 
@@ -759,7 +763,7 @@ function MonthlyComparisonCard({ entries }: { entries: GlucoseEntry[] }) {
  </div>
  <div className="text-center">
  <p className="text-sm font-bold text-indigo-400">
- {current.avg > 0 ? `${current.avg} mg/dL` : '—'}
+ {current.avg > 0 ? formatGlucose(current.avg, unit) : '—'}
  </p>
  </div>
  <div className="text-center">
@@ -772,16 +776,16 @@ function MonthlyComparisonCard({ entries }: { entries: GlucoseEntry[] }) {
  </div>
  <div className="text-center">
  <p className="text-xs font-medium text-gray-400">
- {current.readings > 0 ? `${current.min}-${current.max}` : '—'}
+ {current.readings > 0 ? `${formatGlucose(current.min, unit, false)}-${formatGlucose(current.max, unit, false)}` : '—'}
  </p>
  </div>
 
  {/* Difference row */}
  <div className="flex items-center gap-2">
- <span className="text-xs font-bold text-gray-400 text-gray-500">Diferencia</span>
+ <span className="text-xs font-bold text-gray-400 text-gray-500">{t('common.difference')}</span>
  </div>
  <div className={`text-center text-xs font-bold ${trendColor}`}>
- {previous.avg > 0 ? `${diffAvg > 0 ? '+' : ''}${diffAvg}` : '—'}
+ {previous.avg > 0 ? `${diffAvg > 0 ? '+' : ''}${formatGlucose(Math.abs(diffAvg), unit, false)}` : '—'}
  </div>
  <div className={`text-center text-xs font-bold ${diffInRange > 0 ? 'text-green-500' : diffInRange < 0 ? 'text-red-500' : 'text-gray-400'}`}>
  {previous.readings > 0 ? `${diffInRange > 0 ? '+' : ''}${diffInRange}%` : '—'}
@@ -799,6 +803,7 @@ function HealthScoreCard({ score, trend }: {
  score: ReturnType<typeof calculateHealthScore>;
  trend: ReturnType<typeof getWeeklyTrend>;
 }) {
+ const { t, unit } = useUI();
  const circumference = 2 * Math.PI * 36;
  const offset = circumference - (score.score / 100) * circumference;
 
@@ -831,9 +836,9 @@ function HealthScoreCard({ score, trend }: {
  {/* Details */}
  <div className="flex-1 min-w-0">
  <div className="flex items-center gap-2 mb-1">
- <h3 className="text-sm font-bold text-white">Puntaje de Salud</h3>
+ <h3 className="text-sm font-bold text-white">{t('dashboard.healthScore')}</h3>
  <span className={`text-xs font-bold ${trendColor}`}>
- {trendArrow} {score.details.trend === 'mejorando' ? 'Mejorando' : score.details.trend === 'empeorando' ? 'Empeorando' : 'Estable'}
+ {trendArrow} {score.details.trend === 'mejorando' ? t('dashboard.improving') : score.details.trend === 'empeorando' ? t('dashboard.worsening') : t('dashboard.stable')}
  </span>
  </div>
  <p className={`text-lg font-extrabold ${score.color}`}>
@@ -853,7 +858,7 @@ function HealthScoreCard({ score, trend }: {
  isToday ? 'bg-blue-500' : 'bg-blue-300 bg-blue-600/60'
  }`}
  style={{ height: `${height}%` }}
- title={`${day.label}: ${day.average} mg/dL`}
+ title={`${day.label}: ${formatGlucose(day.average, unit)}`}
  />
  <span className={`text-[7px] font-medium ${isToday ? 'text-blue-400' : 'text-gray-400 text-gray-500'}`}>
  {day.label}
@@ -866,19 +871,19 @@ function HealthScoreCard({ score, trend }: {
  {/* Stats row */}
  <div className="grid grid-cols-3 gap-2 mt-3">
  <div className="bg-gray-50 bg-gray-700/50 rounded-lg p-2 text-center">
- <p className="text-[10px] text-gray-400 text-gray-500">En rango</p>
+ <p className="text-[10px] text-gray-400 text-gray-500">{t('common.inRange')}</p>
  <p className="text-xs font-bold text-green-400">
  {score.details.inRangePercentage}%
  </p>
  </div>
  <div className="bg-gray-50 bg-gray-700/50 rounded-lg p-2 text-center">
- <p className="text-[10px] text-gray-400 text-gray-500">Promedio</p>
+ <p className="text-[10px] text-gray-400 text-gray-500">{t('common.average')}</p>
  <p className="text-xs font-bold text-gray-300 text-gray-200">
- {score.details.averageGlucose}
+ {formatGlucose(score.details.averageGlucose, unit, false)}
  </p>
  </div>
  <div className="bg-gray-50 bg-gray-700/50 rounded-lg p-2 text-center">
- <p className="text-[10px] text-gray-400 text-gray-500">Mediciones/día</p>
+ <p className="text-[10px] text-gray-400 text-gray-500">{t('dashboard.readingsPerDay')}</p>
  <p className="text-xs font-bold text-blue-400">
  {score.details.readingsPerDay}
  </p>

@@ -3,6 +3,7 @@ import { Calendar, ChevronLeft, ChevronRight, Clock, UtensilsCrossed, Apple, Bee
 import type { DayMealPlan, Recipe } from '../types';
 import { mealSlotLabels } from '../types';
 import { generateWeeklyMealPlan, getRecipesByMealSlot, searchRecipes, getMealSuggestionForGlucose } from '../utils/meals';
+import { useUI } from '../contexts/UIContext';
 
 const igColors: Record<string, string> = {
  bajo: 'bg-green-900/40 text-green-300',
@@ -11,6 +12,7 @@ const igColors: Record<string, string> = {
 };
 
 export default function MealPlanner() {
+ const { t } = useUI();
  const [weekPlan] = useState<DayMealPlan[]>(() => generateWeeklyMealPlan());
  const [selectedDay, setSelectedDay] = useState(0);
  const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
@@ -57,7 +59,7 @@ export default function MealPlanner() {
  <div className="text-center">
  <div className="flex items-center justify-center gap-3 mb-2">
  <Salad className="w-7 h-7 text-green-600"/>
- <h2 className="text-2xl font-extrabold text-white">Plan de Comidas</h2>
+ <h2 className="text-2xl font-extrabold text-white">{t('food.planTitle')}</h2>
  </div>
  <p className="text-gray-400 text-gray-400 text-sm">Recetas saludables y balanceadas para diabéticos</p>
  </div>

@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { Activity, User, Salad, Scale, Bell, Pill, Cloud, CloudOff, RefreshCw, LogOut, X, Loader2, BellRing, BellPlus, ChevronDown, Settings, Utensils } from 'lucide-react';
+import { Activity, User, Salad, Scale, Bell, Pill, Cloud, CloudOff, RefreshCw, LogOut, X, Loader2, BellRing, BellPlus, ChevronDown, Settings, Utensils, WifiOff, Sparkles } from 'lucide-react';
 import PageTransition from './components/PageTransition';
 import { useAuth } from './contexts/AuthContext';
+import { UIProvider, useUI } from './contexts/UIContext';
 import { saveProfile } from './utils/health';
 import { loadProfileFromCloud } from './utils/profileSync';
 import LoginPage from './components/LoginPage';
@@ -21,6 +22,9 @@ import { initPushNotifications, onForegroundMessage } from './utils/notification
 import { initNotificationScheduler } from './utils/notificationScheduler';
 import { addActivity } from './utils/activityLog';
 import { useNetworkStatus } from './utils/networkStatus';
+import AppLock from './components/AppLock';
+import { useAppLock } from './hooks/useAppLock';
+import { useAndroidBack } from './hooks/useAndroidBack';
 
 type Section = 'dashboard' | 'profile' | 'meals' | 'diet' | 'medications' | 'reminders' | 'notifications' | 'settings' | 'foodlog';
 
@@ -36,19 +40,25 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-const navItems: { id: Section; label: string; icon: typeof Activity }[] = [
- { id: 'dashboard', label: 'Dashboard', icon: Activity },
- { id: 'profile', label: 'Perfil', icon: User },
- { id: 'meals', label: 'Comidas', icon: Salad },
- { id: 'diet', label: 'Dieta', icon: Scale },
- { id: 'medications', label: 'Medicamentos', icon: Pill },
- { id: 'reminders', label: 'Recordatorios', icon: Bell },
- { id: 'notifications', label: 'Notificaciones', icon: BellPlus },
- { id: 'foodlog', label: 'Registro', icon: Utensils },
+const navItems: { id: Section; labelKey: string; icon: typeof Activity }[] = [
+ { id: 'dashboard', labelKey: 'nav.dashboard', icon: Activity },
+ { id: 'profile', labelKey: 'nav.profile', icon: User },
+ { id: 'meals', labelKey: 'nav.meals', icon: Salad },
+ { id: 'diet', labelKey: 'nav.diet', icon: Scale },
+ { id: 'medications', labelKey: 'nav.medications', icon: Pill },
+ { id: 'reminders', labelKey: 'nav.reminders', icon: Bell },
+ { id: 'notifications', labelKey: 'nav.notifications', icon: BellPlus },
+ { id: 'foodlog', labelKey: 'nav.foodlog', icon: Utensils },
 ];
 
-export default function App() {
+const ONBOARDING_KEY = 'diabetes-app-onboarding-seen';
+
+function AppShell() {
+ const { t } = useUI();
  const [section, setSection] = useState<Section>('dashboard');
+ const [showOnboarding, setShowOnboarding] = useState(() => {
+ try { return localStorage.getItem(ONBOARDING_KEY) !== '1'; } catch { return true; }
+ });
  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
  const [showUserMenu, setShowUserMenu] = useState(false);
  const [loggingOut, setLoggingOut] = useState(false);
@@ -57,6 +67,8 @@ export default function App() {
  const userMenuRef = useRef<HTMLDivElement>(null);
  const { user, loading, firebaseReady, logout } = useAuth();
  const { isOnline, pendingCount } = useNetworkStatus();
+ const lock = useAppLock();
+ useAndroidBack();
 
  // ─── SYNC PERFIL CON FIRESTORE ───
  useEffect(() => {
@@ -195,6 +207,13 @@ export default function App() {
  setLoggingOut(false);
  };
 
+ const dismissOnboarding = () => {
+ try { localStorage.setItem(ONBOARDING_KEY, '1'); } catch {
+ // Almacenamiento no disponible: el aviso se oculta solo para esta sesión.
+ }
+ setShowOnboarding(false);
+ };
+
  // ─── AUTH GATE ───
  // Si Firebase está configurado y el usuario NO está autenticado, mostrar LoginPage
  const showLoginGate = firebaseReady && !loading && !user;
@@ -207,7 +226,7 @@ export default function App() {
  <Activity className="w-8 h-8 text-white"/>
  </div>
  <Loader2 className="w-8 h-8 text-blue-400 mx-auto animate-spin"/>
- <p className="text-sm text-gray-400 text-gray-400 mt-3">Cargando...</p>
+ <p className="text-sm text-gray-400 text-gray-400 mt-3">{t('common.loading')}</p>
  </div>
  </div>
  );
@@ -219,8 +238,9 @@ export default function App() {
 
  return (
  <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-slate-900 transition-colors duration-300">
+ <AppLock controller={lock} />
  {/* Top Navigation Bar */}
- <header className="bg-gray-800/80 backdrop-blur-lg border-b border-gray-700 sticky top-0 z-50 transition-colors">
+ <header className="bg-gray-800/80 backdrop-blur-lg border-b border-gray-700 sticky top-0 z-50 transition-colors safe-top safe-x">
  <div className="max-w-6xl mx-auto px-4 sm:px-6">
  <div className="flex items-center justify-between h-16">
  {/* Logo */}
@@ -230,7 +250,7 @@ export default function App() {
  </div>
  <div className="hidden sm:block">
  <h1 className="text-base font-extrabold text-white leading-tight">Glucora</h1>
- <p className="text-[10px] text-gray-400 text-gray-400 leading-tight">Salud y Bienestar</p>
+ <p className="text-[10px] text-gray-400 text-gray-400 leading-tight">{t('common.tagline')}</p>
  </div>
  </div>
 
@@ -238,12 +258,12 @@ export default function App() {
  <div className="flex items-center gap-2">
  {/* Connection & Sync status */}
  {!isOnline && (
- <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-red-900/30 text-red-400 transition-all duration-300"title="Sin conexión a internet">
+ <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-red-900/30 text-red-400 transition-all duration-300"title={t('common.offline')}>
  <CloudOff className="w-3.5 h-3.5"/>
- <span>Sin conexión</span>
+ <span>{t('common.offline')}</span>
  {pendingCount > 0 && (
  <span className="ml-1 px-1.5 py-0.5 rounded-md bg-red-200 bg-red-800 text-[9px] font-bold">
- {pendingCount} pendiente{pendingCount !== 1 ? 's' : ''}
+ {pendingCount} {t(pendingCount !== 1 ? 'common.pendingPlural' : 'common.pending')}
  </span>
  )}
  </div>
@@ -251,20 +271,20 @@ export default function App() {
  {isOnline && pendingCount > 0 && (
  <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-yellow-900/30 text-yellow-400 transition-all duration-300"title="Cambios pendientes de sincronizar">
  <RefreshCw className="w-3.5 h-3.5"/>
- <span>{pendingCount} pendiente{pendingCount !== 1 ? 's' : ''}</span>
+ <span>{pendingCount} {t(pendingCount !== 1 ? 'common.pendingPlural' : 'common.pending')}</span>
  </div>
  )}
  {/* Profile sync status */}
  {user && firebaseReady && profileSyncStatus === 'syncing' && (
  <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-blue-900/30 text-blue-400">
  <RefreshCw className="w-3.5 h-3.5 animate-spin"/>
- <span className="hidden md:inline">Sincronizando perfil...</span>
+ <span className="hidden md:inline">{t('common.syncing')}</span>
  </div>
  )}
  {user && firebaseReady && profileSyncStatus === 'offline' && (
  <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-yellow-900/30 text-yellow-400">
  <CloudOff className="w-3.5 h-3.5"/>
- <span className="hidden md:inline">Error de sync</span>
+ <span className="hidden md:inline">{t('common.syncError')}</span>
  </div>
  )}
  {/* Global sync status */}
@@ -278,7 +298,7 @@ export default function App() {
  title={user ? 'Sincronizado con la nube - Datos guardados automáticamente' : 'Solo datos locales - Inicia sesión para sincronizar'}
  >
  {user ? <Cloud className="w-3.5 h-3.5"/> : <CloudOff className="w-3.5 h-3.5"/>}
- <span>{user ? 'Sincronizado' : 'Local'}</span>
+ <span>{user ? t('common.synced') : t('common.local')}</span>
  </div>
  )}
 
@@ -287,7 +307,7 @@ export default function App() {
  <button
  onClick={() => { setShowNotificationPanel(!showNotificationPanel); if (unreadCount > 0) markAllRead(); }}
  className="p-2 rounded-xl text-gray-400 hover:text-blue-500 hover:bg-blue-50 hover:bg-blue-900/30 transition-all relative"
- title="Notificaciones"
+ title={t('common.notifications')} aria-label={t('common.notifications')}
  >
  <BellRing className="w-5 h-5"/>
  {unreadCount > 0 && (
@@ -303,10 +323,10 @@ export default function App() {
  <div className="fixed inset-0 z-40"onClick={() => setShowNotificationPanel(false)} />
  <div className="absolute right-0 top-full mt-2 w-80 bg-gray-800 rounded-2xl shadow-2xl border border-gray-700 z-50 overflow-hidden animate-[fadeIn_0.2s_ease-out]">
  <div className="p-3 border-b border-gray-700 flex items-center justify-between">
- <h4 className="text-sm font-bold text-white">Notificaciones</h4>
+ <h4 className="text-sm font-bold text-white">{t('common.notifications')}</h4>
  {notificationsHistory.length > 0 && (
  <button onClick={markAllRead} className="text-[11px] text-blue-400 font-semibold hover:text-blue-400 transition">
- Marcar todas leídas
+ {t('common.markAllRead')}
  </button>
  )}
  </div>
@@ -314,7 +334,7 @@ export default function App() {
  {notificationsHistory.length === 0 ? (
  <div className="py-8 text-center">
  <BellRing className="w-8 h-8 text-gray-100 text-gray-400 mx-auto mb-2"/>
- <p className="text-xs text-gray-400 text-gray-500">Sin notificaciones</p>
+ <p className="text-xs text-gray-400 text-gray-500">{t('common.noNotifications')}</p>
  </div>
  ) : (
  notificationsHistory.map((n, i) => (
@@ -348,7 +368,7 @@ export default function App() {
  <button
  onClick={() => setShowUserMenu(!showUserMenu)}
  className="flex items-center gap-1.5 p-1.5 pr-2 rounded-xl hover:bg-gray-700 transition-all group"
- title="Menú de usuario"
+ title={t('common.profileMenu')} aria-label={t('common.profileMenu')}
  >
  {user.photoURL ? (
  <img
@@ -388,7 +408,7 @@ export default function App() {
  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:bg-gray-700/50 transition-all"
  >
  <User className="w-4 h-4 text-gray-400"/>
- Mi Perfil
+ {t('common.myProfile')}
  </button>
 
  {/* Configuración de cuenta */}
@@ -397,7 +417,7 @@ export default function App() {
  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:bg-gray-700/50 transition-all"
  >
  <Settings className="w-4 h-4 text-gray-400"/>
- Configuración de cuenta
+ {t('common.accountSettings')}
  </button>
 
  {/* Separador */}
@@ -409,7 +429,7 @@ export default function App() {
  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-400 hover:bg-red-50 hover:bg-red-900/20 transition-all"
  >
  <LogOut className="w-4 h-4"/>
- Cerrar Sesión
+ {t('common.logout')}
  </button>
  </div>
  </div>
@@ -433,7 +453,7 @@ export default function App() {
  }`}
  >
  <Icon className={`w-4 h-4 ${isActive ? 'text-blue-400' : ''}`} />
- <span className="hidden sm:inline">{item.label}</span>
+ <span className="hidden sm:inline">{t(item.labelKey)}</span>
  </button>
  );
  })}
@@ -445,11 +465,39 @@ export default function App() {
 
  {/* Main Content */}
  <main className="py-6 px-4 sm:px-6 lg:px-8">
- <div className="max-w-6xl mx-auto">          <Suspense fallback={
+ <div className="max-w-6xl mx-auto space-y-4">
+ {/* Aviso global de conexión */}
+ {!isOnline && (
+ <div role="status" aria-live="polite" className="flex items-center gap-2 rounded-xl border border-amber-700/60 bg-amber-900/20 px-3 py-2 text-xs text-amber-300">
+ <WifiOff className="w-4 h-4 flex-shrink-0" aria-hidden="true"/>
+ <span>{t('common.offlineBanner')}</span>
+ </div>
+ )}
+
+ {/* Pista de bienvenida (solo la primera vez) */}
+ {showOnboarding && (
+ <div role="note" className="flex items-start gap-3 rounded-2xl border border-blue-700/50 bg-blue-900/20 p-4">
+ <Sparkles className="w-5 h-5 flex-shrink-0 text-blue-400" aria-hidden="true"/>
+ <div className="flex-1 min-w-0">
+ <p className="text-sm font-bold text-blue-300">{t('onboarding.title')}</p>
+ <p className="mt-1 text-xs text-blue-200/80">{t('onboarding.desc')}</p>
+ </div>
+ <button
+ type="button"
+ onClick={dismissOnboarding}
+ aria-label={t('common.dismiss')}
+ className="p-1 rounded-lg text-blue-300 hover:bg-blue-800/40 transition"
+ >
+ <X className="w-4 h-4"/>
+ </button>
+ </div>
+ )}
+
+ <Suspense fallback={
             <div className="flex items-center justify-center py-20">
               <div className="text-center">
                 <RefreshCw className="w-8 h-8 text-blue-400 animate-spin mx-auto mb-3"/>
-                <p className="text-sm text-gray-400 text-gray-500">Cargando sección...</p>
+                <p className="text-sm text-gray-400 text-gray-500">{t('common.loadingSection')}</p>
               </div>
             </div>
           }>
@@ -476,12 +524,12 @@ export default function App() {
  icon={LogOut}
  iconBgColor="bg-yellow-100 bg-yellow-900/40"
  iconColor="text-yellow-400"
- title="Cerrar Sesión"
- description="¿Estás seguro de que deseas salir?"
- confirmLabel="Cerrar sesión"
+ title={t('common.logout')}
+ description={t('common.logoutConfirm')}
+ confirmLabel={t('common.logout')}
  confirmGradient="from-yellow-500 to-orange-500"
  loading={loggingOut}
- loadingLabel="Cerrando sesión..."
+ loadingLabel={t('common.loggingOut')}
  >
  <p className="text-sm text-gray-400 mb-4">
  Tus datos locales en este dispositivo se conservarán.
@@ -496,6 +544,7 @@ export default function App() {
  body={notification.body}
  type={notification.type}
  onDismiss={() => setNotification(null)}
+ dismissLabel={t('common.dismiss')}
  />
  )}
 
@@ -517,7 +566,7 @@ export default function App() {
  >
  <Icon className={`w-5 h-5 ${isActive ? 'drop-shadow-sm' : ''}`} />
  <span className={`text-[9px] font-semibold leading-tight truncate max-w-[60px] ${isActive ? 'opacity-100' : 'opacity-70'}`}>
- {item.label}
+ {t(item.labelKey)}
  </span>
  {isActive && <div className="w-4 h-0.5 rounded-full bg-blue-600 bg-blue-400 mt-0.5"/>}
  </button>
@@ -530,7 +579,7 @@ export default function App() {
  <div className="md:hidden h-16"/>
 
  {/* Install PWA prompt */}
- <PWAInstallPrompt />
+ <PWAInstallPrompt closeLabel={t('common.close')} />
  </div>
  );
 }
@@ -558,12 +607,14 @@ function getNotifStyle(type?: string) {
 
 // ─── Toast de Notificación con swipe ───
 
-function ToastNotification({ title, body, type, onDismiss }: {
+function ToastNotification({ title, body, type, onDismiss, dismissLabel }: {
  title: string;
  body?: string;
  type?: string;
  onDismiss: () => void;
+ dismissLabel?: string;
 }) {
+ const { t } = useUI();
  const [offsetX, setOffsetX] = useState(0);
  const [isDismissing, setIsDismissing] = useState(false);
  const startX = useRef(0);
@@ -616,6 +667,7 @@ function ToastNotification({ title, body, type, onDismiss }: {
 
  <button
  onClick={onDismiss}
+ aria-label={dismissLabel || 'Cerrar notificación'}
  className="p-1.5 text-gray-300 text-gray-400 hover:text-gray-500 hover:text-gray-300 hover:bg-gray-700 rounded-xl transition flex-shrink-0 self-start"
  >
  <X className="w-4 h-4"/>
@@ -624,7 +676,7 @@ function ToastNotification({ title, body, type, onDismiss }: {
  {/* Indicador de swipe */}
  <div className="absolute bottom-1 right-2 flex items-center gap-0.5 opacity-30">
  <svg className="w-3 h-3 text-gray-400"viewBox="0 0 24 24"fill="none"stroke="currentColor"strokeWidth="2"><path d="M15 18l-6-6 6-6"/></svg>
- <span className="text-[8px] text-gray-400 font-medium">desliza</span>
+ <span className="text-[8px] text-gray-400 font-medium">{t('common.swipe')}</span>
  </div>
  </div>
  </div>
@@ -632,7 +684,8 @@ function ToastNotification({ title, body, type, onDismiss }: {
 }
 
 // PWA Install Prompt Component
-function PWAInstallPrompt() {
+function PWAInstallPrompt({ closeLabel }: { closeLabel?: string }) {
+ const { t } = useUI();
  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
  const [showPrompt, setShowPrompt] = useState(false);
 
@@ -665,22 +718,33 @@ function PWAInstallPrompt() {
  <Activity className="w-5 h-5 text-white"/>
  </div>
  <div className="flex-1 min-w-0">
- <p className="text-sm font-bold text-white">Instala Glucora</p>
- <p className="text-xs text-gray-400 mt-0.5">Agrega la app a tu pantalla de inicio</p>
+ <p className="text-sm font-bold text-white">{t('common.install')}</p>
+ <p className="text-xs text-gray-400 mt-0.5">{t('common.installDesc')}</p>
  </div>
  <button
  onClick={handleInstall}
  className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition flex-shrink-0 self-start"
  >
- Instalar
+ {t('common.installAction')}
  </button>
  <button
  onClick={() => setShowPrompt(false)}
+ aria-label={closeLabel || 'Cerrar'}
  className="p-1 text-gray-300 text-gray-400 hover:text-gray-500 hover:text-gray-300 transition flex-shrink-0"
  >
  ✕
  </button>
  </div>
  </div>
+ );
+}
+
+// Proveedor de tema / idioma / unidades envuelve toda la aplicación
+// (incluidas la pantalla de acceso y la pantalla de carga).
+export default function App() {
+ return (
+ <UIProvider>
+ <AppShell />
+ </UIProvider>
  );
 }

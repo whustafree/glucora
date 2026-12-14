@@ -1,6 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+      ─── SAFE-AREA / DISPLAY CUTOUT NOTES FOR THE WEB LAYER ───
+      The Capacitor WebView draws edge-to-edge on modern Android devices. The
+      parent (src/index.css, owned elsewhere) should expose these CSS variables
+      and apply them as padding on fixed headers/footers so content is never
+      hidden by the status bar, navigation bar or camera cutout:
+
+        :root {
+          --sat: env(safe-area-inset-top, 0px);
+          --sar: env(safe-area-inset-right, 0px);
+          --sab: env(safe-area-inset-bottom, 0px);
+          --sal: env(safe-area-inset-left, 0px);
+        }
+        .safe-top    { padding-top:    max(var(--sat), 0px); }
+        .safe-bottom { padding-bottom: max(var(--sab), 0px); }
+        .safe-x      { padding-left:   max(var(--sal), 0px);
+                       padding-right:  max(var(--sar), 0px); }
+
+      Native-side counterpart (kept conservative / not enabled here to avoid
+      changing current layout): android:windowLayoutInDisplayCutoutMode="shortEdges"
+      on the launch theme would let the WebView reach the cutout. If that is
+      enabled later, the CSS variables above become mandatory.
+    -->
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -24,6 +48,27 @@
 
         </activity>
 
+        <!--
+          Reboot safety net for medication alarms.
+          The Capacitor @capacitor/local-notifications plugin already declares its
+          own LocalNotificationRestoreReceiver (BOOT_COMPLETED / LOCKED_BOOT_COMPLETED)
+          which re-arms every notification persisted in its SharedPreferences
+          store ("NOTIFICATION_STORE"). This receiver complements it: it reads that
+          persisted store and asks the web layer to recompute the rolling
+          28-day dose window once the device is unlocked. See BootReceiver.java
+          for the documented localStorage limitation.
+        -->
+        <receiver
+            android:name=".BootReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -36,6 +81,10 @@
     </application>
 
     <!-- Permissions -->
-
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 13+: required for the local-notifications plugin to display alarms.
+         The plugin declares it too; keeping it explicit documents the requirement. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Allows the local-notifications plugin + BootReceiver to restore alarms after reboot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 </manifest>

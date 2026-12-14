@@ -1,5 +1,16 @@
 import { useState, useEffect } from 'react';
-import { getPendingCount } from './offlineQueue';
+import { getAuth } from 'firebase/auth';
+import { getFirebaseApp, isFirebaseConfigured } from '../firebase/config';
+import { getPendingCount, replayOfflineQueue } from './offlineQueue';
+
+function currentUid(): string | null {
+  try {
+    if (!isFirebaseConfigured()) return null;
+    return getAuth(getFirebaseApp()).currentUser?.uid ?? null;
+  } catch {
+    return null;
+  }
+}
 
 // ─── Network Status Hook ───
 
@@ -11,6 +22,13 @@ export function useNetworkStatus() {
     const handleOnline = () => {
       setIsOnline(true);
       setPendingCount(getPendingCount());
+      // Replay de escrituras pendientes con last-write-wins al recuperar conexión.
+      const uid = currentUid();
+      if (uid && getPendingCount() > 0) {
+        void replayOfflineQueue(uid)
+          .then(() => setPendingCount(getPendingCount()))
+          .catch(() => setPendingCount(getPendingCount()));
+      }
     };
     const handleOffline = () => {
       setIsOnline(false);

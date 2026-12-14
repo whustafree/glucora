@@ -1,6 +1,7 @@
 import { getMessaging, getToken, onMessage, isSupported, type Messaging } from 'firebase/messaging';
 import { doc, setDoc } from 'firebase/firestore';
 import { getFirebaseApp, getFirestoreDB, isFirebaseConfigured } from '../firebase/config';
+import { getFcmConfigFromEnv, postFcmConfigToServiceWorker } from './fcmConfig';
 
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY || '';
 
@@ -8,26 +9,17 @@ let messagingInstance: Messaging | null = null;
 let swRegistration: ServiceWorkerRegistration | null = null;
 
 /**
- * Registra el service worker de FCM, pasando la config de Firebase por URL params.
- * Esto permite que el SW en /public/ acceda a las variables de entorno.
+ * Registra el service worker de FCM. La config de Firebase se envía por
+ * `postMessage` (no por query params) para no exponerla en registros/referrers.
  */
 async function registerSw(): Promise<ServiceWorkerRegistration | null> {
   if (swRegistration) return swRegistration;
   try {
-    // Pasar config de Firebase al SW via URL params
-    const params = new URLSearchParams({
-      apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-      authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
-      projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
-      storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
-      messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-      appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
-    });
-
     swRegistration = await navigator.serviceWorker.register(
-      `/firebase-messaging-sw.js?${params.toString()}`,
+      '/firebase-messaging-sw.js',
       { scope: '/' }
     );
+    void postFcmConfigToServiceWorker(getFcmConfigFromEnv());
     return swRegistration;
   } catch (err) {
     console.warn('[Notifications] Error registrando SW:', err);

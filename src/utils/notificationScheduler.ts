@@ -9,6 +9,13 @@
  *   users/{uid}/fcmTokens/{token}
  */
 
+import { Capacitor } from '@capacitor/core';
+import type { Medication } from '../types';
+import { scheduleMedicationAlarms } from './medicationAlarms';
+
+// Kept in sync with Medications.tsx / useAppData.ts. We do not edit those files.
+const MEDICATIONS_KEY = 'diabetes-app-medications';
+
 // ─── Tipos ───
 
 export interface ScheduledNotification {
@@ -64,11 +71,37 @@ export function clearScheduledNotifications() {
 let intervalId: ReturnType<typeof setInterval> | null = null;
 
 /**
+ * Re-arma las alarmas de medicamentos nativas al iniciar la app.
+ *
+ * Es la contraparte web del BootReceiver de Android: el receiver no puede leer
+ * el localStorage del WebView, así que se limita a abrir la app tras el reboot.
+ * Aquí sí podemos leer los medicamentos persistidos y recalcular la ventana
+ * móvil de 28 días con `scheduleMedicationAlarms`. El plugin de
+ * local-notifications ya restaura por sí solo las alarmas guardadas en su
+ * SharedPreferences; esta llamada solo las refresca con dosis nuevas.
+ */
+export function refreshNativeMedicationAlarms(): void {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    const raw = localStorage.getItem(MEDICATIONS_KEY);
+    const medications: Medication[] = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(medications)) return;
+    void scheduleMedicationAlarms(medications);
+  } catch {
+    /* almacenamiento no disponible o datos corruptos: no bloquear el arranque */
+  }
+}
+
+/**
  * Inicia el scheduler que revisa cada 30s si hay notificaciones pendientes.
  * @returns Función para detener el scheduler.
  */
 export function initNotificationScheduler(): () => void {
   if (intervalId) return () => {};
+
+  // App.tsx ya llama a esta función al montar, cubriendo también el arranque
+  // posterior a un reboot (ver BootReceiver.java).
+  refreshNativeMedicationAlarms();
 
   const check = () => {
     const now = new Date();

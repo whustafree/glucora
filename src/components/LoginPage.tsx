@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Activity, Mail, Lock, User, LogIn, UserPlus, AlertCircle, CheckCircle, ArrowLeft, Eye, EyeOff, Chrome } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useUI } from '../contexts/UIContext';
 
 type AuthMode = 'login' | 'register' | 'reset';
 
 export default function LoginPage() {
  const { login, register, resetPassword, firebaseReady } = useAuth();
+ const { t } = useUI();
 
  const [mode, setMode] = useState<AuthMode>('login');
  const [email, setEmail] = useState('');
@@ -100,14 +102,10 @@ export default function LoginPage() {
  <Activity className="w-10 h-10 text-white"/>
  </div>
  <h2 className="text-2xl sm:text-3xl font-extrabold text-white leading-tight">
- {mode === 'login' ? 'Bienvenido de nuevo' : mode === 'register' ? 'Crea tu cuenta' : 'Recuperar acceso'}
+ {mode === 'login' ? t('login.welcomeTitle') : mode === 'register' ? t('login.registerTitle') : t('login.resetTitle')}
  </h2>
  <p className="text-sm text-gray-400 text-gray-400 mt-2 max-w-xs mx-auto">
- {mode === 'login'
- ? 'Inicia sesión para acceder a tu plan personalizado de control'
- : mode === 'register'
- ? 'Regístrate para guardar tus datos en la nube de forma segura'
- : 'Te enviaremos un enlace para restablecer tu contraseña'}
+ {mode === 'login' ? t('login.welcomeSubtitle') : mode === 'register' ? t('login.registerSubtitle') : t('login.resetSubtitle')}
  </p>
  </div>
 
@@ -134,7 +132,7 @@ export default function LoginPage() {
  <div className="space-y-5">
  <div>
  <label className="block text-sm font-semibold text-gray-300 mb-1.5 flex items-center gap-1.5">
- <Mail className="w-4 h-4"/> Correo Electrónico
+ <Mail className="w-4 h-4"/> {t('login.email')}
  </label>
  <input
  type="email"
@@ -153,9 +151,9 @@ export default function LoginPage() {
  className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3.5 px-6 rounded-2xl font-semibold hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 shadow-lg shadow-blue-900/50 active:scale-[0.98]"
  >
  {loading ? (
- <span className="animate-pulse">Enviando...</span>
+ <span className="animate-pulse">{t('login.sending')}</span>
  ) : (
- 'Enviar correo de recuperación'
+ t('login.sendReset')
  )}
  </button>
 
@@ -164,7 +162,7 @@ export default function LoginPage() {
  className="w-full flex items-center justify-center gap-2 text-sm text-gray-400 hover:text-gray-300 hover:text-gray-200 transition-colors py-2"
  >
  <ArrowLeft className="w-4 h-4"/>
- Volver a iniciar sesión
+ {t('login.backToLogin')}
  </button>
  </div>
  ) : (
@@ -173,13 +171,13 @@ export default function LoginPage() {
  {mode === 'register' && (
  <div>
  <label className="block text-sm font-semibold text-gray-300 mb-1.5 flex items-center gap-1.5">
- <User className="w-4 h-4"/> Nombre
+ <User className="w-4 h-4"/> {t('login.name')}
  </label>
  <input
  type="text"
  value={name}
  onChange={e => setName(e.target.value)}
- placeholder="Tu nombre completo"
+ placeholder={t('login.fullName')}
  className="w-full px-4 py-3.5 rounded-2xl border border-gray-700 border-gray-600 bg-gray-700 text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500 outline-none transition-all"
  required
  />
@@ -188,7 +186,7 @@ export default function LoginPage() {
 
  <div>
  <label className="block text-sm font-semibold text-gray-300 mb-1.5 flex items-center gap-1.5">
- <Mail className="w-4 h-4"/> Correo Electrónico
+ <Mail className="w-4 h-4"/> {t('login.email')}
  </label>
  <input
  type="email"
@@ -202,14 +200,14 @@ export default function LoginPage() {
 
  <div>
  <label className="block text-sm font-semibold text-gray-300 mb-1.5 flex items-center gap-1.5">
- <Lock className="w-4 h-4"/> Contraseña
+ <Lock className="w-4 h-4"/> {t('login.password')}
  </label>
  <div className="relative">
  <input
  type={showPassword ? 'text' : 'password'}
  value={password}
  onChange={e => setPassword(e.target.value)}
- placeholder="Mínimo 6 caracteres"
+ placeholder={t('login.minChars')}
  minLength={6}
  className="w-full px-4 py-3.5 rounded-2xl border border-gray-700 border-gray-600 bg-gray-700 text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500 outline-none transition-all pr-12"
  required
@@ -217,6 +215,7 @@ export default function LoginPage() {
  <button
  type="button"
  onClick={() => setShowPassword(!showPassword)}
+ aria-label={t('login.password')}
  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-400 hover:text-gray-300 transition-colors"
  >
  {showPassword ? <EyeOff className="w-5 h-5"/> : <Eye className="w-5 h-5"/>}
@@ -230,11 +229,11 @@ export default function LoginPage() {
  className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3.5 px-6 rounded-2xl font-semibold hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 shadow-lg shadow-blue-900/50 active:scale-[0.98]"
  >
  {loading ? (
- <span className="animate-pulse">Procesando...</span>
+ <span className="animate-pulse">{t('login.processing')}</span>
  ) : mode === 'login' ? (
- <><LogIn className="w-5 h-5"/> Iniciar Sesión</>
+ <><LogIn className="w-5 h-5"/> {t('login.signIn')}</>
  ) : (
- <><UserPlus className="w-5 h-5"/> Crear Cuenta</>
+ <><UserPlus className="w-5 h-5"/> {t('login.signUp')}</>
  )}
  </button>
 
@@ -249,7 +248,7 @@ export default function LoginPage() {
  className="w-4 h-4 rounded-lg border-gray-300 border-gray-600 text-blue-400 focus:ring-blue-400 cursor-pointer accent-blue-600"
  />
  <span className="text-sm text-gray-400 group-hover:text-gray-700 group-hover:text-gray-200 transition-colors">
- Recordarme
+ {t('login.remember')}
  </span>
  </label>
  <button
@@ -257,7 +256,7 @@ export default function LoginPage() {
  onClick={() => { setMode('reset'); setError(''); setSuccess(''); }}
  className="text-sm text-gray-400 text-gray-400 hover:text-blue-400 hover:text-blue-400 transition-colors"
  >
- ¿Olvidaste tu contraseña?
+ {t('login.forgot')}
  </button>
  </div>
  )}
@@ -274,7 +273,7 @@ export default function LoginPage() {
  </div>
  <div className="relative flex justify-center">
  <span className="px-3 text-xs text-gray-400 text-gray-400 bg-gray-800">
- O continúa con
+ {t('login.orContinue')}
  </span>
  </div>
  </div>
@@ -285,12 +284,12 @@ export default function LoginPage() {
  {mode !== 'reset' && (
  <div className="mt-6 pt-5 border-t border-gray-700 text-center">
  <p className="text-sm text-gray-400 text-gray-500">
- {mode === 'login' ? '¿No tienes cuenta?' : '¿Ya tienes cuenta?'}{' '}
+ {mode === 'login' ? t('login.noAccount') : t('login.hasAccount')}{' '}
  <button
  onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setSuccess(''); setName(''); setPassword(''); }}
  className="text-blue-400 font-semibold hover:underline"
  >
- {mode === 'login' ? 'Regístrate gratis' : 'Inicia sesión'}
+ {mode === 'login' ? t('login.registerFree') : t('login.signIn')}
  </button>
  </p>
  </div>
@@ -299,7 +298,7 @@ export default function LoginPage() {
 
  {/* ─── FOOTER ─── */}
  <p className="text-center text-xs text-gray-300 text-gray-400 mt-6">
- Tus datos se guardan de forma segura en Firebase
+ {t('login.footer')}
  </p>
  </div>
  </div>
@@ -312,10 +311,10 @@ export default function LoginPage() {
  <CheckCircle className="w-12 h-12 text-white animate-[bounceIn_0.6s_ease-out]"/>
  </div>
  <h2 className="text-3xl font-extrabold text-white mb-2">
- ¡Bienvenido!
+ {t('login.welcome')}
  </h2>
  <p className="text-lg text-blue-200">
- Prepárate para tu sesión...
+ {t('login.getReady')}
  </p>
  <div className="flex justify-center gap-1 mt-6">
  {[0, 1, 2].map(i => (
@@ -340,6 +339,7 @@ export default function LoginPage() {
 // ─── Google Sign-In Button ───
 
 function GoogleLoginButton() {
+ const { t } = useUI();
  const { loginWithGoogle } = useAuth();
  const [loading, setLoading] = useState(false);
  const [error, setError] = useState('');
@@ -371,7 +371,7 @@ function GoogleLoginButton() {
  className="w-full flex items-center justify-center gap-3 py-3 px-6 rounded-2xl border-2 border-gray-700 border-gray-600 text-gray-300 text-gray-100 font-semibold hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-[0.98]"
  >
  <Chrome className="w-5 h-5 text-blue-500"/>
- {loading ? 'Conectando...' : 'Continuar con Google'}
+ {loading ? t('common.syncing') : t('login.google')}
  </button>
  {error && (
  <p className="text-xs text-red-400 text-center">{error}</p>
@@ -383,6 +383,7 @@ function GoogleLoginButton() {
 // ─── Demo Mode ───
 
 function DemoModeCard() {
+ const { t } = useUI();
  const { loginAsDemo } = useAuth();
  const [loading, setLoading] = useState(false);
 
@@ -399,7 +400,7 @@ function DemoModeCard() {
  return (
  <div className="bg-gray-800 rounded-2xl p-5 border border-dashed border-gray-700 border-gray-600">
  <p className="text-sm text-gray-400 mb-3">
- Firebase no está configurado aún. Puedes explorar la app en modo demo con datos de ejemplo.
+ {t('login.demoTitle')}
  </p>
  <button
  onClick={handleClick}
@@ -407,10 +408,10 @@ function DemoModeCard() {
  className="w-full flex items-center justify-center gap-2 py-3 px-6 rounded-2xl bg-gradient-to-r from-gray-600 to-slate-600 text-white font-semibold hover:from-gray-700 hover:to-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-[0.98] shadow-lg shadow-gray-900/50"
  >
  <Activity className="w-5 h-5"/>
- {loading ? 'Iniciando...' : 'Explorar en modo Demo'}
+ {loading ? t('common.loading') : t('login.demoButton')}
  </button>
  <p className="text-[10px] text-gray-400 text-gray-400 mt-2 text-center">
- Los datos se guardan localmente en este dispositivo
+ {t('login.demoLocal')}
  </p>
  </div>
  );

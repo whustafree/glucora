@@ -1,11 +1,19 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Pill, PlusCircle, Trash2, Save, Clock, Bell, BellOff, Activity, Timer, AlertTriangle, ChevronDown, ChevronUp, Cloud, CloudOff, RefreshCw } from 'lucide-react';
+import { Pill, PlusCircle, Trash2, Save, Clock, Bell, BellOff, Activity, Timer, AlertTriangle, ChevronDown, ChevronUp, Cloud, CloudOff, RefreshCw, Check, X } from 'lucide-react';
 import PullToRefresh from './PullToRefresh';
 import type { Medication } from '../types';
 import { getNextDoseTime, formatDoseTime, getTimeUntilNextDose, getUpcomingDoses } from '../types';
 import { generateId } from '../utils/helpers';
 import { alarmsHandledByOS, requestMedicationAlarmPermission, scheduleMedicationAlarms } from '../utils/medicationAlarms';
 import { useAuth } from '../contexts/AuthContext';
+import { useUI } from '../contexts/UIContext';
+import {
+ getUpcomingDosesWithStatus,
+ markTaken,
+ markSkipped,
+ loadAdherence,
+ type UpcomingDose,
+} from '../utils/medicationAdherence';
 import {
  saveMedicationsToCloud,
  loadMedicationsFromCloud,
@@ -99,6 +107,8 @@ export default function Medications() {
  const [cloudStatus, setCloudStatus] = useState<'offline' | 'online' | 'syncing'>('offline');
  const [cloudInitDone, setCloudInitDone] = useState(false);
  const { user, firebaseReady } = useAuth();
+ const { t } = useUI();
+ const [adherence, setAdherence] = useState(() => loadAdherence());
  const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
  // New medication form state
@@ -343,6 +353,18 @@ export default function Medications() {
 
  const dueCount = medWithDoseInfo.filter(m => m.isDue).length;
 
+ // Adherencia: próximas dosis con estado (tomada / omitida / pendiente).
+ const upcomingDoses = useMemo(
+ () => getUpcomingDosesWithStatus(medications, 5),
+ // `adherence` se usa como señal de recálculo tras marcar una dosis.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ [medications, adherence, lastCheckedTime],
+ );
+
+ const handleDoseStatus = (dose: UpcomingDose, status: 'taken' | 'skipped') => {
+ setAdherence(status === 'taken' ? markTaken(dose.medId, dose.dose) : markSkipped(dose.medId, dose.dose));
+ };
+
  return (
  <PullToRefresh onRefresh={handleCloudRefresh}>
  <div className="max-w-4xl mx-auto space-y-6">
@@ -350,9 +372,9 @@ export default function Medications() {
  <div className="text-center">
  <div className="flex items-center justify-center gap-3 mb-2">
  <Pill className="w-7 h-7 text-emerald-600"/>
- <h2 className="text-2xl font-extrabold text-white">Medicamentos</h2>
+ <h2 className="text-2xl font-extrabold text-white">{t('meds.title')}</h2>
  </div>
- <p className="text-gray-400 text-gray-400 text-sm">Controla tus medicamentos y recibe alarmas para cada dosis</p>
+ <p className="text-gray-400 text-gray-400 text-sm">{t('meds.subtitle')}</p>
 
  {/* Cloud Sync Status */}
  {firebaseReady && (
@@ -360,17 +382,17 @@ export default function Medications() {
  {cloudStatus === 'online' ? (
  <>
  <Cloud className="w-3.5 h-3.5 text-emerald-500"/>
- <span className="text-[11px] font-medium text-emerald-500">Sincronizado con la nube</span>
+ <span className="text-[11px] font-medium text-emerald-500">{t('meds.cloudSynced')}</span>
  </>
  ) : cloudStatus === 'syncing' ? (
  <>
  <RefreshCw className="w-3.5 h-3.5 text-blue-400 animate-spin"/>
- <span className="text-[11px] font-medium text-blue-500">Sincronizando...</span>
+ <span className="text-[11px] font-medium text-blue-500">{t('common.syncing')}</span>
  </>
  ) : (
  <>
  <CloudOff className="w-3.5 h-3.5 text-gray-400"/>
- <span className="text-[11px] font-medium text-gray-400">Solo datos locales</span>
+ <span className="text-[11px] font-medium text-gray-400">{t('meds.localOnly')}</span>
  </>
  )}
  </div>
@@ -394,7 +416,7 @@ export default function Medications() {
  {dueCount > 0 ? (
  <div>
  <p className="text-sm font-bold text-red-300">
- ¡{dueCount} medicamento{dueCount > 1 ? 's' : ''} para tomar ahora!
+ {dueCount} {t('meds.dueNow')}!
  </p>
  <div className="mt-1 space-y-0.5">
  {medWithDoseInfo.filter(m => m.isDue).map(({ med }) => (
@@ -407,7 +429,7 @@ export default function Medications() {
  ) : nextDueGroup && nextDueGroup.timeUntil ? (
  <div>
  <p className="text-sm font-semibold text-emerald-300">
- Próxima dosis: {nextDueGroup.med.name}
+ {t('meds.nextDose')}: {nextDueGroup.med.name}
  </p>
  <p className="text-xs text-emerald-400 mt-0.5">
  En {nextDueGroup.timeUntil.hours > 0 ? `${nextDueGroup.timeUntil.hours}h ` : ''}{nextDueGroup.timeUntil.minutes}min &middot; {nextDueGroup.med.dosage}
@@ -415,7 +437,7 @@ export default function Medications() {
  </div>
  ) : (
  <p className="text-sm font-semibold text-emerald-300">
- No hay dosis pendientes
+ {t('meds.noPending')}
  </p>
  )}
  </div>
@@ -428,19 +450,68 @@ export default function Medications() {
  </div>
  )}
 
+ {/* ─── PRÓXIMAS TOMAS + ADHERENCIA ─── */}
+ {upcomingDoses.length > 0 && (
+ <div className="bg-gray-800 rounded-2xl p-5 shadow-sm border border-gray-700">
+ <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-3">
+ <Timer className="w-4 h-4 text-emerald-500" aria-hidden="true"/>
+ {t('meds.upcoming')}
+ </h3>
+ <div className="space-y-2">
+ {upcomingDoses.map(dose => (
+ <div key={dose.key} className="flex items-center gap-2 p-3 rounded-xl bg-gray-700/40">
+ <div className="flex-1 min-w-0">
+ <p className="text-sm font-semibold text-white truncate">
+ {dose.medName} <span className="text-xs font-normal text-gray-400">{dose.dosage}</span>
+ </p>
+ <p className="text-xs text-gray-400 mt-0.5">{formatDoseTime(dose.dose)}</p>
+ </div>
+ {dose.status !== 'pending' && (
+ <span className={`text-[10px] font-bold px-2 py-1 rounded-lg flex-shrink-0 ${
+ dose.status === 'taken'
+ ? 'bg-green-900/40 text-green-400'
+ : 'bg-gray-700 text-gray-400'
+ }`}>
+ {dose.status === 'taken' ? t('meds.taken') : t('meds.skipped')}
+ </span>
+ )}
+ <button
+ type="button"
+ onClick={() => handleDoseStatus(dose, 'taken')}
+ aria-label={t('meds.markTaken')}
+ title={t('meds.markTaken')}
+ className="p-2 rounded-xl text-green-400 hover:bg-green-900/30 transition flex-shrink-0"
+ >
+ <Check className="w-4 h-4" aria-hidden="true"/>
+ </button>
+ <button
+ type="button"
+ onClick={() => handleDoseStatus(dose, 'skipped')}
+ aria-label={t('meds.markSkipped')}
+ title={t('meds.markSkipped')}
+ className="p-2 rounded-xl text-gray-400 hover:bg-gray-700 hover:text-red-400 transition flex-shrink-0"
+ >
+ <X className="w-4 h-4" aria-hidden="true"/>
+ </button>
+ </div>
+ ))}
+ </div>
+ </div>
+ )}
+
  {/* Notification Permission */}
  {!notificationGranted && 'Notification' in window && Notification.permission !== 'denied' && (
  <div className="bg-yellow-900/30 border border-yellow-700 border-yellow-800 rounded-2xl p-4 flex items-start gap-3">
  <BellOff className="w-5 h-5 text-yellow-400 mt-0.5 flex-shrink-0"/>
  <div className="flex-1">
- <p className="text-sm font-semibold text-yellow-300">Notificaciones desactivadas</p>
- <p className="text-xs text-yellow-400 mt-1">Activa las notificaciones para recibir alarmas de tus medicamentos.</p>
+ <p className="text-sm font-semibold text-yellow-300">{t('meds.notificationsOff')}</p>
+ <p className="text-xs text-yellow-400 mt-1">{t('meds.notificationsOffDesc')}</p>
  </div>
  <button
  onClick={handlePermissionRequest}
  className="px-4 py-2 bg-yellow-500 text-white rounded-xl text-xs font-semibold hover:bg-yellow-600 transition flex-shrink-0"
  >
- Activar
+ {t('meds.enable')}
  </button>
  </div>
  )}
@@ -455,7 +526,7 @@ export default function Medications() {
  }`}
  >
  <PlusCircle className="w-5 h-5"/>
- {isAdding ? 'Cancelar' : 'Agregar Medicamento'}
+ {isAdding ? t('common.cancel') : t('meds.add')}
  </button>
 
  {/* Add Form */}
@@ -463,12 +534,12 @@ export default function Medications() {
  <div className="bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-700 space-y-4">
  <h3 className="font-bold text-white flex items-center gap-2">
  <Pill className="w-5 h-5 text-emerald-500"/>
- Nuevo Medicamento
+ {t('meds.new')}
  </h3>
 
  {/* Name */}
  <div>
- <label className="block text-xs font-semibold text-gray-400 mb-1">Nombre del medicamento</label>
+ <label className="block text-xs font-semibold text-gray-400 mb-1">{t('meds.name')}</label>
  <input
  type="text"
  value={newName}
@@ -480,7 +551,7 @@ export default function Medications() {
 
  {/* Dosage */}
  <div>
- <label className="block text-xs font-semibold text-gray-400 mb-1">Dosis</label>
+ <label className="block text-xs font-semibold text-gray-400 mb-1">{t('meds.dosage')}</label>
  <div className="flex gap-2">
  <input
  type="number"
@@ -504,9 +575,9 @@ export default function Medications() {
 
  {/* Schedule mode */}
  <div>
- <label className="block text-xs font-semibold text-gray-400 mb-2">¿Cómo lo tomás?</label>
+ <label className="block text-xs font-semibold text-gray-400 mb-2">{t('meds.how')}</label>
  <div className="flex gap-2">
- {([['interval', 'Cada X horas'], ['fixed', 'Horarios fijos']] as const).map(([mode, label]) => (
+ {([['interval', t('meds.interval')], ['fixed', t('meds.fixed')]] as const).map(([mode, label]) => (
  <button
  key={mode}
  type="button"
@@ -525,7 +596,7 @@ export default function Medications() {
 
  {newScheduleMode === 'interval' && (
  <div>
- <label className="block text-xs font-semibold text-gray-400 mb-1">Frecuencia</label>
+ <label className="block text-xs font-semibold text-gray-400 mb-1">{t('meds.frequency')}</label>
  <div className="flex items-center gap-3">
  <input
  type="number"
@@ -535,7 +606,7 @@ export default function Medications() {
  max="24"
  className="w-24 px-4 py-3 rounded-xl border border-gray-700 border-gray-600 bg-gray-700 text-white focus:bg-gray-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-center"
  />
- <span className="text-sm font-medium text-gray-400">cada</span>
+ <span className="text-sm font-medium text-gray-400">{t('meds.every')}</span>
  <div className="flex gap-1.5">
  {[4, 6, 8, 12, 24].map(h => (
  <button
@@ -557,7 +628,7 @@ export default function Medications() {
 
  {newScheduleMode === 'fixed' && (
  <div>
- <label className="block text-xs font-semibold text-gray-400 mb-2">Horarios de cada toma</label>
+ <label className="block text-xs font-semibold text-gray-400 mb-2">{t('meds.times')}</label>
  <p className="text-[11px] text-gray-400 mb-2">La cantidad es la misma en cada horario: {newDosageValue || '—'} {newDosageUnit}</p>
  <div className="space-y-2">
  {newTimes.map((time, index) => (
@@ -574,7 +645,7 @@ export default function Medications() {
  onClick={() => setNewTimes(prev => prev.filter((_, i) => i !== index))}
  className="px-3 py-2 rounded-xl bg-gray-700 text-red-400 text-xs font-semibold"
  >
- Quitar
+ {t('meds.remove')}
  </button>
  )}
  </div>
@@ -586,7 +657,7 @@ export default function Medications() {
  onClick={() => setNewTimes(prev => [...prev, '12:00'])}
  className="mt-2 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
  >
- + Agregar horario
+ + {t('meds.addTime')}
  </button>
  )}
  </div>
@@ -595,7 +666,7 @@ export default function Medications() {
  {/* Start Time */}
  {(newScheduleMode === 'interval') && (
  <div>
- <label className="block text-xs font-semibold text-gray-400 mb-1">Hora de la primera dosis</label>
+ <label className="block text-xs font-semibold text-gray-400 mb-1">{t('meds.firstDose')}</label>
  <input
  type="time"
  value={newStartTime}
@@ -626,7 +697,7 @@ export default function Medications() {
  className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-teal-600 text-white py-3 rounded-xl font-semibold hover:from-emerald-600 hover:to-teal-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-md active:scale-[0.98]"
  >
  <Save className="w-5 h-5"/>
- Guardar Medicamento
+ {t('meds.save')}
  </button>
  </div>
  )}
@@ -636,8 +707,8 @@ export default function Medications() {
       {medications.length === 0 ? (
  <div className="text-center py-12">
  <Pill className="w-14 h-14 text-gray-300 text-gray-400 mx-auto mb-3"/>
- <p className="text-gray-400 text-gray-400 font-medium">No hay medicamentos registrados</p>
- <p className="text-xs text-gray-300 text-gray-400 mt-1">Agrega tus medicamentos para recibir alarmas</p>
+ <p className="text-gray-400 text-gray-400 font-medium">{t('meds.empty')}</p>
+ <p className="text-xs text-gray-300 text-gray-400 mt-1">{t('meds.emptyDesc')}</p>
  </div>
  ) : (
  medications.map((med, index) => {
@@ -691,7 +762,7 @@ export default function Medications() {
  {med.scheduleMode === 'fixed' && med.times?.length ? (
  <span className="flex items-center gap-1">
  <Clock className="w-3 h-3"/>
- Horarios: {med.times.join(' · ')}
+ {t('meds.horarios')}: {med.times.join(' · ')}
  </span>
  ) : (
  <>
@@ -701,7 +772,7 @@ export default function Medications() {
  </span>
  <span className="flex items-center gap-1">
  <Timer className="w-3 h-3"/>
- Inicio: {med.startTime}
+ {t('meds.start')}: {med.startTime}
  </span>
  </>
  )}
@@ -717,11 +788,11 @@ export default function Medications() {
  {info.isDue ? (
  <span className="flex items-center gap-1">
  <AlertTriangle className="w-3 h-3"/>
- ¡Hora de tomar!
+ {t('meds.timeToTake')}
  </span>
  ) : (
  <span>
- Próxima dosis: {formatDoseTime(info.nextTime!)} ({info.timeUntil.hours > 0 ? `${info.timeUntil.hours}h ` : ''}{info.timeUntil.minutes}min)
+ {t('meds.nextDose')}: {formatDoseTime(info.nextTime!)} ({info.timeUntil.hours > 0 ? `${info.timeUntil.hours}h ` : ''}{info.timeUntil.minutes}min)
  </span>
  )}
  </div>
@@ -729,7 +800,7 @@ export default function Medications() {
 
  {med.enabled && getUpcomingDoses(med, 2).length > 0 && (
  <p className="text-[11px] text-gray-400 mt-1">
- Próximas tomas: {getUpcomingDoses(med, 2).map(t => formatDoseTime(t)).join(' · ')}
+ {t('meds.upcoming')}: {getUpcomingDoses(med, 2).map(t => formatDoseTime(t)).join(' · ')}
  </p>
  )}
  {med.notes && (
@@ -746,21 +817,21 @@ export default function Medications() {
  ? 'text-emerald-500 hover:bg-emerald-50 hover:bg-emerald-900/30'
  : 'text-gray-300 text-gray-400 hover:bg-gray-700'
  }`}
- title={med.enabled ? 'Desactivar alarma' : 'Activar alarma'}
+ title={med.enabled ? t('meds.disableAlarm') : t('meds.enableAlarm')} aria-label={med.enabled ? t('meds.disableAlarm') : t('meds.enableAlarm')}
  >
  {med.enabled ? <Bell className="w-4 h-4"/> : <BellOff className="w-4 h-4"/>}
  </button>
  <button
  onClick={() => setExpandedId(isExpanded ? null : med.id)}
  className="p-2 rounded-xl text-gray-300 text-gray-400 hover:text-gray-500 hover:bg-gray-700 transition-all"
- title="Ver más"
+ title={t('meds.moreInfo')} aria-label={t('meds.moreInfo')}
  >
  {isExpanded ? <ChevronUp className="w-4 h-4"/> : <ChevronDown className="w-4 h-4"/>}
  </button>
  <button
  onClick={() => handleDelete(med.id)}
  className="p-2 rounded-xl text-gray-300 text-gray-400 hover:text-red-500 hover:bg-red-50 hover:bg-red-900/30 transition-all"
- title="Eliminar"
+ title={t('common.delete')} aria-label={t('common.delete')}
  >
  <Trash2 className="w-4 h-4"/>
  </button>
@@ -775,15 +846,15 @@ export default function Medications() {
  <p className="text-sm font-bold text-gray-300 text-gray-100 mt-1">{med.dosage}</p>
  </div>
  <div className="bg-gray-50 bg-gray-700/50 rounded-xl p-3 text-center">
- <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">Frecuencia</p>
+ <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">{t('meds.frequency')}</p>
  <p className="text-sm font-bold text-gray-300 text-gray-100 mt-1">Cada {med.frequencyHours}h</p>
  </div>
  <div className="bg-gray-50 bg-gray-700/50 rounded-xl p-3 text-center">
- <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">Inicio</p>
+ <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">{t('meds.start')}</p>
  <p className="text-sm font-bold text-gray-300 text-gray-100 mt-1">{med.startTime}</p>
  </div>
  <div className="bg-gray-50 bg-gray-700/50 rounded-xl p-3 text-center">
- <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">Próxima</p>
+ <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider">{t('meds.next')}</p>
  <p className="text-sm font-bold text-emerald-400 mt-1">
  {formatDoseTime(info.nextTime!)}
  </p>
@@ -791,7 +862,7 @@ export default function Medications() {
  {/* Schedule grid */}
  <div className="col-span-2 sm:col-span-4 bg-gray-700/50 rounded-xl p-3">
  <p className="text-[10px] font-semibold text-gray-400 text-gray-400 uppercase tracking-wider mb-2">
- Horario de dosis siguientes
+ {t('meds.schedule')}
  </p>
  <div className="flex flex-wrap gap-1.5">
  {Array.from({ length: Math.min(8, Math.ceil(24 / med.frequencyHours)) }, (_, i) => {
@@ -828,7 +899,7 @@ export default function Medications() {
  <div className="flex items-start gap-3">
  <Activity className="w-5 h-5 text-blue-400 mt-0.5 flex-shrink-0"/>
  <div>
- <p className="text-sm font-semibold text-blue-300">¿Cómo funcionan las alarmas?</p>
+ <p className="text-sm font-semibold text-blue-300">{t('meds.howAlarms')}</p>
  <p className="text-xs text-blue-400 mt-1">
  En Android las alarmas se programan en el sistema: suenan aunque la app esté cerrada, siempre que hayas
  activado las notificaciones. En el navegador funcionan mientras la pestaña esté abierta.

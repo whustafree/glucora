@@ -1,10 +1,16 @@
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
+import type { jsPDF } from 'jspdf';
 import type { GlucoseEntry } from '../types';
 import { loadEntries } from './helpers';
 import { loadFoodLog, getFoodLogStats } from './foodLog';
 import { calculateHealthScore, getWeeklyTrend } from './healthScore';
 import { getGlucoseStatus } from './helpers';
+import { loadTargets } from './glucoseTargets';
+import {
+  formatGlucose,
+  formatGlucoseRange,
+  loadGlucoseUnit,
+  type GlucoseUnit,
+} from './glucoseUnits';
 
 // ─── PDF Report Generator ───
 
@@ -20,7 +26,15 @@ export async function generatePdfReport(
   chartElement?: HTMLElement | null,
   options: PdfReportOptions = {}
 ): Promise<jsPDF> {
-  const doc = new jsPDF('p', 'mm', 'a4');
+  // Carga bajo demanda: jspdf/html2canvas no entran en el bundle inicial.
+  const [{ default: JsPDF }, { default: html2canvas }] = await Promise.all([
+    import('jspdf'),
+    import('html2canvas'),
+  ]);
+
+  const doc = new JsPDF('p', 'mm', 'a4');
+  const unit = loadGlucoseUnit();
+  const targets = loadTargets();
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 20;
   const contentWidth = pageWidth - margin * 2;
@@ -104,17 +118,22 @@ export async function generatePdfReport(
     const avg = Math.round(entries.reduce((s, e) => s + e.value, 0) / entries.length);
     const min = Math.min(...entries.map(e => e.value));
     const max = Math.max(...entries.map(e => e.value));
-    const inRange = entries.filter(e => e.value >= 70 && e.value <= 140).length;
+    const inRange = entries.filter(
+      e => e.value >= targets.fastingMin && e.value <= targets.afterMealMax
+    ).length;
     const inRangePct = Math.round((inRange / entries.length) * 100);
 
     doc.setTextColor(60, 60, 60);
     doc.setFontSize(10);
 
     const glucoseStats = [
-      ['Promedio', `${avg} mg/dL`],
-      ['Mínimo', `${min} mg/dL`],
-      ['Máximo', `${max} mg/dL`],
-      ['En rango (70-140)', `${inRangePct}% (${inRange} de ${entries.length})`],
+      ['Promedio', formatGlucose(avg, unit)],
+      ['Mínimo', formatGlucose(min, unit)],
+      ['Máximo', formatGlucose(max, unit)],
+      [
+        `En rango (${formatGlucoseRange(targets.fastingMin, targets.afterMealMax, unit)})`,
+        `${inRangePct}% (${inRange} de ${entries.length})`,
+      ],
     ];
 
     glucoseStats.forEach(([label, value]) => {
@@ -144,7 +163,7 @@ export async function generatePdfReport(
       ['Puntaje', `${healthScore.score}/100 · ${healthScore.label}`],
       ['Tendencia', healthScore.details.trend === 'mejorando' ? '↑ Mejorando' : healthScore.details.trend === 'empeorando' ? '↓ Empeorando' : '→ Estable'],
       ['% en rango (última semana)', `${healthScore.details.inRangePercentage}%`],
-      ['Glucosa promedio', `${healthScore.details.averageGlucose} mg/dL`],
+      ['Glucosa promedio', formatGlucose(healthScore.details.averageGlucose, unit)],
       ['Consistencia', healthScore.details.consistency],
       ['Mediciones/día', `${healthScore.details.readingsPerDay}`],
     ];
@@ -187,7 +206,13 @@ export async function generatePdfReport(
 
     doc.setTextColor(60, 60, 60);
     weekTrend.forEach((day) => {
-      const values = [day.label, day.entries > 0 ? `${day.average} mg/dL` : '—', day.min > 0 ? `${day.min}` : '—', day.max > 0 ? `${day.max}` : '—', `${day.entries}`];
+      const values = [
+        day.label,
+        day.entries > 0 ? formatGlucose(day.average, unit) : '—',
+        day.min > 0 ? formatGlucose(day.min, unit) : '—',
+        day.max > 0 ? formatGlucose(day.max, unit) : '—',
+        `${day.entries}`,
+      ];
       x = margin;
       values.forEach((v, i) => {
         doc.text(v, x + 2, y);
@@ -286,16 +311,16 @@ export async function generatePdfReport(
 }
 
 export function downloadPdf(doc: jsPDF, filename?: string): void {
-  const name = filename || `diabetes-control-report-${new Date().toISOString().split('T')[0]}.pdf`;
+  const name = filename || `glucora-report-${new Date().toISOString().split('T')[0]}.pdf`;
   doc.save(name);
 }
 
 // ─── Formatear datos para imprimir ───
 
-export function formatGlucoseTable(entries: GlucoseEntry[]): string[][] {
+export function formatGlucoseTable(entries: GlucoseEntry[], unit: GlucoseUnit = 'mg/dL'): string[][] {
   return entries.slice(0, 20).map(e => [
     new Date(e.date).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }),
-    `${e.value} mg/dL`,
+    formatGlucose(e.value, unit),
     getGlucoseStatus(e.value).emoji + ' ' + getGlucoseStatus(e.value).label,
     e.meal || '—',
     e.insulin ? `${e.insulin} U` : '—',

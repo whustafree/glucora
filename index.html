@@ -1,7 +1,24 @@
 <!doctype html>
-<html lang="es" class="dark">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
+    <!-- Tema inicial sin parpadeo: preferencia guardada o prefers-color-scheme -->
+    <script>
+      (function () {
+        try {
+          var theme = localStorage.getItem('diabetes-app-theme');
+          if (theme !== 'light' && theme !== 'dark') {
+            theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+          }
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+          document.documentElement.style.colorScheme = theme;
+          var lang = localStorage.getItem('diabetes-app-language');
+          if (lang === 'es' || lang === 'en') document.documentElement.lang = lang;
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
     <link rel="icon" type="image/png" href="/icon-192x192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Glucora: registro personal de glucosa, comidas y bienestar. Herramienta de apoyo, no diagnóstico médico." />

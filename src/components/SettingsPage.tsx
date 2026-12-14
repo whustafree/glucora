@@ -3,14 +3,16 @@ import { useAuth } from '../contexts/AuthContext';
 import {
  User, Lock, Mail, LogOut, Trash2, AlertCircle, Eye, EyeOff,
  CheckCircle2, Loader2, AlertTriangle, History, Shield, Clock,
- Download, Bell, Droplets
+ Download, Bell, Droplets, Sun, Moon, Languages, Gauge
 } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 import { getActivityLog, addActivity, clearActivityLog } from '../utils/activityLog';
 import { collectAllData, downloadJson, getExportStats } from '../utils/dataExport';
-import { generatePdfReport, downloadPdf } from '../utils/pdfExport';
 import { getNotifPreferences, setNotifPreference, setAllNotifPreferences, NOTIF_TYPES, type NotifType } from '../utils/notificationPreferences';
 import { DEFAULT_TARGETS, loadTargets, normalizeTargets, saveTargets } from '../utils/glucoseTargets';
+import { useUI } from '../contexts/UIContext';
+import { useAppLock } from '../hooks/useAppLock';
+import { drainReports } from '../utils/errorReporting';
 
 type SettingsTab = 'account' | 'security' | 'activity' | 'health';
 
@@ -61,6 +63,7 @@ function saveRole(role: UserRole) {
 }
 
 function GlucoseTargetsPanel() {
+ const { t } = useUI();
  const [targets, setTargets] = useState(() => loadTargets());
  const [saved, setSaved] = useState(false);
 
@@ -88,11 +91,11 @@ function GlucoseTargetsPanel() {
  <div className="bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-700">
  <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
  <Droplets className="w-5 h-5 text-blue-400"/>
- Mis metas de glucosa
+ {t('settings.targets')}
  </h3>
  <p className="text-sm text-gray-400 mb-5">
- Valores por defecto: 80–130 mg/dL en ayuno y hasta 180 mg/dL tras las comidas.
- Ajustalos según lo que acordaste con tu médico.
+ {t('settings.targetsDesc')}
+ 
  </p>
  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
  {([
@@ -116,17 +119,17 @@ function GlucoseTargetsPanel() {
  </div>
  <div className="flex gap-3 mt-5 flex-wrap">
  <button onClick={handleSave} className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold">
- Guardar metas
+ {t('settings.saveTargets')}
  </button>
  <button onClick={handleReset} className="px-4 py-2.5 rounded-xl bg-gray-700 hover:bg-gray-600 text-white text-sm font-semibold">
- Restablecer
+ {t('settings.reset')}
  </button>
- {saved && <span className="self-center text-sm text-green-400">Guardado</span>}
+ {saved && <span className="self-center text-sm text-green-400">{t('common.saveSuccess')}</span>}
  </div>
  </div>
  <div className="bg-amber-900/20 border border-amber-700/50 rounded-2xl p-4 text-sm text-amber-200">
- Glucora es una herramienta de registro personal. No diagnostica ni indica tratamientos.
- Ante síntomas o valores inusuales, consultá a un profesional de la salud.
+ {t('settings.disclaimer')}
+ 
  </div>
  </>
  );
@@ -134,6 +137,8 @@ function GlucoseTargetsPanel() {
 
 export default function SettingsPage() {
  const { user, logout, deleteAccount, changePassword } = useAuth();
+ const { theme, setTheme, language, setLanguage, unit, setUnit, t } = useUI();
+ const appLock = useAppLock();
 
  // ─── Tabs ───
  const [activeTab, setActiveTab] = useState<SettingsTab>('account');
@@ -286,6 +291,8 @@ export default function SettingsPage() {
  const handlePdfExport = async () => {
  setPdfExporting(true);
  try {
+ // Carga bajo demanda: jspdf/html2canvas solo se descargan al exportar.
+ const { generatePdfReport, downloadPdf } = await import('../utils/pdfExport');
  const doc = await generatePdfReport(null, {
  includeGlucoseChart: false,
  includeHealthScore: true,
@@ -333,9 +340,9 @@ export default function SettingsPage() {
  <User className="w-5 h-5 text-blue-400"/>
  </div>
  <div>
- <h2 className="text-xl font-bold text-white">Configuración de cuenta</h2>
+ <h2 className="text-xl font-bold text-white">{t('settings.title')}</h2>
  <p className="text-sm text-gray-400 text-gray-500">
- Administra tu cuenta, seguridad y actividad
+ {t('settings.subtitle')}
  </p>
  </div>
  </div>
@@ -344,10 +351,10 @@ export default function SettingsPage() {
  {/* Tabs */}
  <div className="flex gap-2 bg-gray-100/80 bg-gray-700/80 rounded-2xl p-1.5 max-w-sm">
  {[
- { id: 'account' as SettingsTab, label: 'Cuenta', icon: User },
- { id: 'security' as SettingsTab, label: 'Seguridad', icon: Lock },
- { id: 'activity' as SettingsTab, label: 'Actividad', icon: History },
- { id: 'health' as SettingsTab, label: 'Salud', icon: Droplets },
+ { id: 'account' as SettingsTab, label: t('settings.tab.account'), icon: User },
+ { id: 'security' as SettingsTab, label: t('settings.tab.security'), icon: Lock },
+ { id: 'activity' as SettingsTab, label: t('settings.tab.activity'), icon: History },
+ { id: 'health' as SettingsTab, label: t('settings.tab.health'), icon: Droplets },
  ].map(tab => {
  const Icon = tab.icon;
  const isActive = activeTab === tab.id;
@@ -371,15 +378,133 @@ export default function SettingsPage() {
  {/* ─── TAB: CUENTA ─── */}
  {activeTab === 'account' && (
  <>
+ {/* ─── PREFERENCIAS DE LA APP ─── */}
+ <div className="bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-700">
+ <h3 className="text-lg font-bold text-white mb-5 flex items-center gap-2">
+ <Gauge className="w-5 h-5 text-blue-400" aria-hidden="true"/>
+ {t('common.preferences')}
+ </h3>
+
+ <div className="space-y-5">
+ {/* Tema claro / oscuro */}
+ <div>
+ <p className="text-sm font-semibold text-gray-200 flex items-center gap-2 mb-2">
+ <Sun className="w-4 h-4 text-amber-400" aria-hidden="true"/>
+ {t('common.theme')}
+ </p>
+ <div className="flex gap-2" role="group" aria-label={t('common.theme')}>
+ {([['light', 'common.themeLight', Sun], ['dark', 'common.themeDark', Moon]] as const).map(([value, labelKey, Icon]) => (
+ <button
+ key={value}
+ type="button"
+ onClick={() => setTheme(value)}
+ aria-pressed={theme === value}
+ className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+ theme === value ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+ }`}
+ >
+ <Icon className="w-4 h-4" aria-hidden="true"/>
+ {t(labelKey)}
+ </button>
+ ))}
+ </div>
+ <p className="text-xs text-gray-400 mt-1.5">{t('settings.themeDesc')}</p>
+ </div>
+
+ {/* Idioma */}
+ <div>
+ <p className="text-sm font-semibold text-gray-200 flex items-center gap-2 mb-2">
+ <Languages className="w-4 h-4 text-purple-400" aria-hidden="true"/>
+ {t('common.language')}
+ </p>
+ <div className="flex gap-2" role="group" aria-label={t('common.language')}>
+ {([['es', 'Español'], ['en', 'English']] as const).map(([value, label]) => (
+ <button
+ key={value}
+ type="button"
+ onClick={() => setLanguage(value)}
+ aria-pressed={language === value}
+ className={`px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+ language === value ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+ }`}
+ >
+ {label}
+ </button>
+ ))}
+ </div>
+ <p className="text-xs text-gray-400 mt-1.5">{t('settings.languageDesc')}</p>
+ </div>
+
+ {/* Unidad de glucosa */}
+ <div>
+ <p className="text-sm font-semibold text-gray-200 flex items-center gap-2 mb-2">
+ <Gauge className="w-4 h-4 text-emerald-400" aria-hidden="true"/>
+ {t('common.unit')}
+ </p>
+ <div className="flex gap-2" role="group" aria-label={t('common.unit')}>
+ {(['mg/dL', 'mmol/L'] as const).map(value => (
+ <button
+ key={value}
+ type="button"
+ onClick={() => setUnit(value)}
+ aria-pressed={unit === value}
+ className={`px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+ unit === value ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+ }`}
+ >
+ {value}
+ </button>
+ ))}
+ </div>
+ <p className="text-xs text-gray-400 mt-1.5">{t('settings.unitDesc')}</p>
+ </div>
+
+ {/* Bloqueo de privacidad (opcional) */}
+ <div>
+ <p className="text-sm font-semibold text-gray-200 flex items-center gap-2 mb-2">
+ <Lock className="w-4 h-4 text-rose-400" aria-hidden="true"/>
+ Bloqueo de la app
+ </p>
+ <div className="flex gap-2 flex-wrap">
+ {appLock.enabled ? (
+ <button type="button" onClick={appLock.clearPin} className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-gray-700 text-gray-200 hover:bg-gray-600">
+ Desactivar bloqueo
+ </button>
+ ) : (
+ <button type="button" onClick={appLock.beginSetup} className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-500">
+ Activar bloqueo con PIN
+ </button>
+ )}
+ <button
+ type="button"
+ onClick={() => {
+  const blob = new Blob([JSON.stringify({ reports: drainReports() }, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'glucora-diagnostics.json';
+  a.click();
+  URL.revokeObjectURL(url);
+ }}
+ className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-gray-700 text-gray-200 hover:bg-gray-600"
+ >
+ Exportar diagnóstico
+ </button>
+ </div>
+ <p className="text-xs text-gray-400 mt-1.5">PIN opcional como pantalla de privacidad; no sustituye contraseña ni cifrado.</p>
+ </div>
+ </div>
+ </div>
+
  {/* Información de la cuenta */}
  <div className="bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-700">
  <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
  <User className="w-5 h-5 text-blue-500"/>
- Información de la cuenta
+ {t('settings.accountInfo')}
  </h3>
  <div className="space-y-4">
  <div className="p-4 rounded-xl bg-gray-700/50 border border-gray-700 border-gray-600">
- <p className="text-xs font-semibold text-gray-400 text-gray-400 uppercase tracking-wider mb-1">Correo electrónico</p>
+ <p className="text-xs font-semibold text-gray-400 text-gray-400 uppercase tracking-wider mb-1">{t('settings.email')}</p>
  <p className="text-sm font-medium text-white flex items-center gap-2">
  <Mail className="w-4 h-4 text-gray-400"/>
  {user?.email || '—'}
@@ -403,7 +528,7 @@ export default function SettingsPage() {
  <div className="bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-700">
  <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
  <Shield className="w-5 h-5 text-indigo-500"/>
- Rol de usuario
+ {t('settings.role')}
  </h3>
  <div className="flex items-center justify-between">
  <div>
@@ -414,7 +539,7 @@ export default function SettingsPage() {
  : 'bg-gray-700 text-gray-400'
  }`}>
  <Shield className="w-3 h-3"/>
- {userRole === 'admin' ? 'Administrador' : 'Usuario'}
+ {userRole === 'admin' ? t('settings.admin') : t('settings.user')}
  </span>
  </div>
  <p className="text-xs text-gray-400 text-gray-500">
@@ -440,15 +565,15 @@ export default function SettingsPage() {
  <div className="bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-700">
  <h3 className="text-lg font-bold text-white mb-2 flex items-center gap-2">
  <Download className="w-5 h-5 text-blue-500"/>
- Exportar Datos
+ {t('settings.export')}
  </h3>
  <p className="text-sm text-gray-400 mb-4">
- Descarga todos tus datos como archivo JSON o genera un reporte PDF completo con
- estadísticas, health score y registro de comidas.
+ {t('settings.exportDesc')}
+ 
  </p>
  {exportStats.length > 0 && (
  <div className="mb-4 p-3 rounded-xl bg-gray-700/50 border border-gray-700 border-gray-600">
- <p className="text-xs font-semibold text-gray-400 text-gray-400 uppercase tracking-wider mb-2">Datos incluidos</p>
+ <p className="text-xs font-semibold text-gray-400 text-gray-400 uppercase tracking-wider mb-2">{t('settings.includedData')}</p>
  <div className="flex flex-wrap gap-1.5">
  {exportStats.map(s => (
  <span key={s.key} className="text-[10px] px-2 py-1 rounded-lg bg-gray-700 bg-gray-600 text-gray-400 font-medium">
@@ -465,7 +590,7 @@ export default function SettingsPage() {
  className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-blue-400 bg-blue-900/20 hover:bg-blue-100 hover:bg-blue-900/40 border border-blue-700 border-blue-800 transition-all disabled:opacity-50"
  >
  <Download className="w-4 h-4"/>
- {exporting ? 'Exportando...' : 'Exportar JSON'}
+ {exporting ? t('settings.exporting') : t('settings.exportJson')}
  </button>
  <button
  onClick={handlePdfExport}
@@ -473,7 +598,7 @@ export default function SettingsPage() {
  className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-green-400 bg-green-900/20 hover:bg-green-100 hover:bg-green-900/40 border border-green-700 border-green-800 transition-all disabled:opacity-50"
  >
  <Loader2 className={`w-4 h-4 ${pdfExporting ? 'animate-spin' : ''}`} />
- {pdfExporting ? 'Generando PDF...' : 'Exportar PDF'}
+ {pdfExporting ? t('settings.generatingPdf') : t('settings.exportPdf')}
  </button>
  </div>
  </div>
@@ -482,15 +607,15 @@ export default function SettingsPage() {
  <div className="bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-700">
  <h3 className="text-lg font-bold text-white mb-2 flex items-center gap-2">
  <Bell className="w-5 h-5 text-purple-500"/>
- Tipos de Notificación
+ {t('settings.notifTypes')}
  </h3>
  <p className="text-sm text-gray-400 mb-4">
- Activa o desactiva qué tipos de notificaciones deseas recibir.
+ {t('settings.notifDesc')}
  </p>
 
  {/* Toggle all */}
  <div className="flex items-center justify-between p-3 rounded-xl bg-gray-700/50 border border-gray-700 border-gray-600 mb-3">
- <span className="text-sm font-semibold text-gray-300 text-gray-200">Todas las notificaciones</span>
+ <span className="text-sm font-semibold text-gray-300 text-gray-200">{t('settings.allNotifs')}</span>
  <button
  onClick={() => handleAllNotifsToggle(!allNotifs)}
  className={`relative w-12 h-6 rounded-full transition-all duration-300 ${
@@ -528,7 +653,7 @@ export default function SettingsPage() {
  <div className="bg-gray-800 rounded-2xl p-6 shadow-sm border border-yellow-100 border-yellow-900/30">
  <h3 className="text-lg font-bold text-yellow-400 mb-2 flex items-center gap-2">
  <LogOut className="w-5 h-5"/>
- Sesión
+ {t('settings.session')}
  </h3>
  <p className="text-sm text-gray-400 mb-4">
  Cerrar tu sesión actual. Tus datos locales se conservarán en este dispositivo.
@@ -538,7 +663,7 @@ export default function SettingsPage() {
  className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-yellow-400 bg-yellow-900/20 hover:bg-yellow-100 hover:bg-yellow-900/40 border border-yellow-700 border-yellow-800 transition-all"
  >
  <LogOut className="w-4 h-4"/>
- Cerrar Sesión
+ {t('common.logout')}
  </button>
  </div>
 
@@ -546,7 +671,7 @@ export default function SettingsPage() {
  <div className="bg-gray-800 rounded-2xl p-6 shadow-sm border border-red-100 border-red-900/30">
  <h3 className="text-lg font-bold text-red-400 mb-2 flex items-center gap-2">
  <Trash2 className="w-5 h-5"/>
- Zona de Peligro
+ {t('settings.dangerZone')}
  </h3>
  <p className="text-sm text-gray-400 mb-4">
  Eliminar tu cuenta borrará todos tus datos en la nube de forma permanente.
@@ -557,7 +682,7 @@ export default function SettingsPage() {
  className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-red-400 bg-red-900/20 hover:bg-red-100 hover:bg-red-900/40 border border-red-700 border-red-800 transition-all"
  >
  <Trash2 className="w-4 h-4"/>
- Eliminar mi cuenta
+ {t('settings.deleteAccount')}
  </button>
  </div>
  </>
@@ -808,7 +933,7 @@ export default function SettingsPage() {
  icon={LogOut}
  iconBgColor="bg-yellow-100 bg-yellow-900/40"
  iconColor="text-yellow-400"
- title="Cerrar Sesión"
+ title={t('common.logout')}
  description="¿Estás seguro de que deseas salir?"
  confirmLabel="Cerrar sesión"
  confirmGradient="from-yellow-500 to-orange-500"

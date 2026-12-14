@@ -1,15 +1,19 @@
 import { useState, useMemo, useCallback } from 'react';
-import { UtensilsCrossed, Plus, Search, Trash2, Apple, Wheat, Timer, TrendingUp, ChevronDown, ChevronUp, Inbox } from 'lucide-react';
+import { UtensilsCrossed, Plus, Search, Trash2, Apple, Wheat, Timer, TrendingUp, ChevronDown, ChevronUp, Inbox, Camera, X } from 'lucide-react';
 import PullToRefresh from './PullToRefresh';
 import EmptyState from './EmptyState';
 import type { FoodLogEntry, FoodLogMealType } from '../types';
 import { foodLogMealLabels, foodLogMealIcons } from '../types';
-import { loadFoodLog, addFoodEntry, deleteFoodEntry, getWeekFoodLog, getFoodLogStats } from '../utils/foodLog';
+import { loadFoodLog, addFoodEntry, deleteFoodEntry, updateFoodEntry, getWeekFoodLog, getFoodLogStats } from '../utils/foodLog';
+import { useUI } from '../contexts/UIContext';
+import { formatGlucose } from '../utils/glucoseUnits';
+import { captureMealPhoto, photoUpdate, type FoodLogEntryWithPhoto } from '../utils/mealPhotos';
 import { formatDate, formatTime } from '../utils/helpers';
 
 const mealTypes: FoodLogMealType[] = ['desayuno', 'almuerzo', 'cena', 'snack', 'colacion'];
 
 export default function FoodLog() {
+ const { t, unit } = useUI();
  const [entries, setEntries] = useState<FoodLogEntry[]>(() => loadFoodLog());
  const [showForm, setShowForm] = useState(false);
  const [searchQuery, setSearchQuery] = useState('');
@@ -27,7 +31,7 @@ export default function FoodLog() {
  );
  }, [entries, searchQuery]);
 
- const handleAdd = (entry: Omit<FoodLogEntry, 'id' | 'createdAt'>) => {
+ const handleAdd = (entry: Omit<FoodLogEntryWithPhoto, 'id' | 'createdAt'>) => {
  const updated = addFoodEntry(entry);
  setEntries(updated);
  setShowForm(false);
@@ -49,10 +53,10 @@ export default function FoodLog() {
  <div>
  <div className="flex items-center gap-3 mb-1">
  <UtensilsCrossed className="w-6 h-6 text-orange-500"/>
- <h2 className="text-2xl font-extrabold text-white">Registro de Comidas</h2>
+ <h2 className="text-2xl font-extrabold text-white">{t('food.title')}</h2>
  </div>
  <p className="text-sm text-gray-400 text-gray-500">
- Lleva el control de lo que realmente comes
+ {t('food.subtitle')}
  </p>
  </div>
  <button
@@ -60,32 +64,32 @@ export default function FoodLog() {
  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 text-white font-semibold hover:from-orange-600 hover:to-red-600 shadow-lg shadow-orange-900/50 transition-all active:scale-95"
  >
  <Plus className="w-4 h-4"/>
- Registrar comida
+ {t('food.add')}
  </button>
  </div>
 
  {/* Formulario rápido */}
  {showForm && (
- <FoodForm onSubmit={handleAdd} onCancel={() => setShowForm(false)} />
+ <FoodForm onSubmit={handleAdd} onCancel={() => setShowForm(false)} t={t} unit={unit} />
  )}
 
  {/* Stats semanales */}
  {weekEntries.length > 0 && (
  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
  <div className="bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-700">
- <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Comidas esta semana</p>
+ <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{t('food.mealsWeek')}</p>
  <p className="text-2xl font-extrabold text-white mt-1">{stats.totalMeals}</p>
  </div>
  <div className="bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-700">
- <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Carbohidratos totales</p>
+ <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{t('food.totalCarbs')}</p>
  <p className="text-2xl font-extrabold text-orange-400 mt-1">{stats.totalCarbs}g</p>
  </div>
  <div className="bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-700">
- <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Promedio por comida</p>
+ <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{t('food.avgPerMeal')}</p>
  <p className="text-2xl font-extrabold text-white mt-1">{stats.averageCarbsPerMeal}g</p>
  </div>
  <div className="bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-700">
- <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Días con registro</p>
+ <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{t('food.daysLogged')}</p>
  <p className="text-2xl font-extrabold text-emerald-400 mt-1">
  {new Set(weekEntries.map(e => e.date.split('T')[0])).size}
  </p>
@@ -100,7 +104,7 @@ export default function FoodLog() {
  type="text"
  value={searchQuery}
  onChange={e => setSearchQuery(e.target.value)}
- placeholder="Buscar en tu registro de comidas..."
+ placeholder={t('food.search')}
  className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-700 border-gray-600 bg-gray-800 text-white focus:border-orange-500 focus:ring-2 focus:ring-orange-500 outline-none transition-all text-sm"
  />
  </div>
@@ -110,20 +114,17 @@ export default function FoodLog() {
  <EmptyState
  icon={searchQuery ? Search : Inbox}
  emoji={searchQuery ? undefined : '🍽️'}
- title={searchQuery ? 'Sin resultados' : 'No hay comidas registradas'}
- description={searchQuery
- ? 'Intenta con otros términos de búsqueda'
- : 'Registra tu primera comida para empezar a llevar el control de tu alimentación'
- }
+ title={searchQuery ? t('food.noResults') : t('food.noMeals')}
+ description={searchQuery ? t('food.noResultsDesc') : t('food.noMealsDesc')}
  action={!searchQuery ? {
- label: 'Registrar comida',
+ label: t('food.add'),
  onClick: () => setShowForm(true),
  icon: Plus,
  } : undefined}
  />  ) : (
      <div className="space-y-3">
       {filtered.map(entry => (
-       <FoodLogCard key={entry.id} entry={entry} onDelete={handleDelete} />
+       <FoodLogCard key={entry.id} entry={entry as FoodLogEntryWithPhoto} onDelete={handleDelete} onPhotoChange={updated => setEntries(updated)} t={t} unit={unit} />
       ))}
      </div>
     )}
@@ -134,9 +135,11 @@ export default function FoodLog() {
 
 // ─── Food Form ───
 
-function FoodForm({ onSubmit, onCancel }: {
- onSubmit: (entry: Omit<FoodLogEntry, 'id' | 'createdAt'>) => void;
+function FoodForm({ onSubmit, onCancel, t, unit }: {
+ onSubmit: (entry: Omit<FoodLogEntryWithPhoto, 'id' | 'createdAt'>) => void;
  onCancel: () => void;
+ t: (key: string) => string;
+ unit: 'mg/dL' | 'mmol/L';
 }) {
  const [mealType, setMealType] = useState<FoodLogMealType>('almuerzo');
  const [foods, setFoods] = useState('');
@@ -146,6 +149,18 @@ function FoodForm({ onSubmit, onCancel }: {
  const [glucoseAfter, setGlucoseAfter] = useState('');
  const [notes, setNotes] = useState('');
  const [showAdvanced, setShowAdvanced] = useState(false);
+ const [photo, setPhoto] = useState<string | undefined>();
+ const [photoBusy, setPhotoBusy] = useState(false);
+ const [photoError, setPhotoError] = useState(false);
+
+ const handlePhoto = async () => {
+ setPhotoBusy(true);
+ setPhotoError(false);
+ const dataUrl = await captureMealPhoto();
+ if (dataUrl) setPhoto(dataUrl);
+ else setPhotoError(true);
+ setPhotoBusy(false);
+ };
 
  const handleSubmit = (e: React.FormEvent) => {
  e.preventDefault();
@@ -160,6 +175,7 @@ function FoodForm({ onSubmit, onCancel }: {
  notes: notes.trim() || undefined,
  glucoseBefore: glucoseBefore ? parseInt(glucoseBefore) : undefined,
  glucoseAfter: glucoseAfter ? parseInt(glucoseAfter) : undefined,
+ photo,
  });
  };
 
@@ -187,7 +203,7 @@ function FoodForm({ onSubmit, onCancel }: {
  {/* Foods description */}
  <div>
  <label className="block text-sm font-semibold text-gray-300 mb-1.5">
- ¿Qué comiste?
+ {t('food.whatDidYouEat')}
  </label>
  <textarea
  value={foods}
@@ -199,12 +215,44 @@ function FoodForm({ onSubmit, onCancel }: {
  />
  </div>
 
+ {/* Foto opcional de la comida */}
+ <div className="rounded-xl border border-dashed border-orange-700/60 bg-orange-900/10 p-3">
+ <div className="flex items-center gap-3 flex-wrap">
+ <button
+ type="button"
+ onClick={handlePhoto}
+ disabled={photoBusy}
+ aria-label={t('food.addPhoto')}
+ className="flex items-center gap-2 px-3 py-2 rounded-xl bg-orange-900/40 text-orange-300 text-xs font-semibold hover:bg-orange-900/60 transition disabled:opacity-50"
+ >
+ <Camera className="w-4 h-4" aria-hidden="true"/>
+ {photoBusy ? '...' : photo ? t('food.changePhoto') : t('food.addPhoto')}
+ </button>
+ {photo && (
+ <>
+ <img src={photo} alt={t('food.photoAlt')} className="w-14 h-14 rounded-lg object-cover border border-orange-700"/>
+ <button
+ type="button"
+ onClick={() => { setPhoto(undefined); setPhotoError(false); }}
+ aria-label={t('common.delete')}
+ className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-900/20 transition"
+ >
+ <X className="w-4 h-4" aria-hidden="true"/>
+ </button>
+ </>
+ )}
+ </div>
+ {photoError && (
+ <p role="alert" className="text-[11px] text-amber-300 mt-2">{t('food.photoError')}</p>
+ )}
+ </div>
+
  {/* Quick macros row */}
  <div className="grid grid-cols-2 gap-3">
  <div>
  <label className="block text-xs font-semibold text-gray-400 mb-1 flex items-center gap-1">
  <Wheat className="w-3 h-3 text-orange-500"/>
- Carbohidratos (g) — opcional
+ {t('food.carbs')} — {t('common.optional')}
  </label>
  <input
  type="number"
@@ -217,7 +265,7 @@ function FoodForm({ onSubmit, onCancel }: {
  <div>
  <label className="block text-xs font-semibold text-gray-400 mb-1 flex items-center gap-1">
  <Apple className="w-3 h-3 text-green-500"/>
- Calorías — opcional
+ {t('food.calories')} — {t('common.optional')}
  </label>
  <input
  type="number"
@@ -236,7 +284,7 @@ function FoodForm({ onSubmit, onCancel }: {
  className="flex items-center gap-1.5 text-xs font-semibold text-gray-400 hover:text-gray-400 transition-colors"
  >
  {showAdvanced ? <ChevronUp className="w-3.5 h-3.5"/> : <ChevronDown className="w-3.5 h-3.5"/>}
- {showAdvanced ? 'Menos opciones' : 'Más opciones'}
+ {showAdvanced ? t('food.lessOptions') : t('food.moreOptions')}
  </button>
 
  {showAdvanced && (
@@ -246,7 +294,7 @@ function FoodForm({ onSubmit, onCancel }: {
  <div>
  <label className="block text-xs font-semibold text-gray-400 mb-1 flex items-center gap-1">
  <Timer className="w-3 h-3 text-blue-500"/>
- Glucosa antes (mg/dL)
+ {t('food.before')} ({unit})
  </label>
  <input
  type="number"
@@ -259,7 +307,7 @@ function FoodForm({ onSubmit, onCancel }: {
  <div>
  <label className="block text-xs font-semibold text-gray-400 mb-1 flex items-center gap-1">
  <TrendingUp className="w-3 h-3 text-red-500"/>
- Glucosa después (mg/dL)
+ {t('food.after')} ({unit})
  </label>
  <input
  type="number"
@@ -274,7 +322,7 @@ function FoodForm({ onSubmit, onCancel }: {
  {/* Notes */}
  <div>
  <label className="block text-xs font-semibold text-gray-400 mb-1">
- Notas
+ {t('common.notes')}
  </label>
  <input
  type="text"
@@ -294,13 +342,13 @@ function FoodForm({ onSubmit, onCancel }: {
  onClick={onCancel}
  className="px-4 py-2.5 rounded-xl text-sm font-semibold text-gray-400 hover:bg-gray-700 transition-all"
  >
- Cancelar
+ {t('common.cancel')}
  </button>
  <button
  type="submit"
  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 text-white font-semibold hover:from-orange-600 hover:to-red-600 transition-all active:scale-95 text-sm shadow-lg shadow-orange-900/50"
  >
- Guardar registro
+ {t('food.save')}
  </button>
  </div>
  </form>
@@ -309,8 +357,25 @@ function FoodForm({ onSubmit, onCancel }: {
 
 // ─── Food Log Card ───
 
-function FoodLogCard({ entry, onDelete }: { entry: FoodLogEntry; onDelete: (id: string) => void }) {
+function FoodLogCard({ entry, onDelete, onPhotoChange, t, unit }: {
+ entry: FoodLogEntryWithPhoto;
+ onDelete: (id: string) => void;
+ onPhotoChange: (entries: FoodLogEntry[]) => void;
+ t: (key: string) => string;
+ unit: 'mg/dL' | 'mmol/L';
+}) {
  const [showDelete, setShowDelete] = useState(false);
+ const [photoBusy, setPhotoBusy] = useState(false);
+ const [photoError, setPhotoError] = useState(false);
+
+ const handlePhoto = async () => {
+ setPhotoBusy(true);
+ setPhotoError(false);
+ const dataUrl = await captureMealPhoto();
+ if (dataUrl) onPhotoChange(updateFoodEntry(entry.id, photoUpdate(dataUrl)));
+ else setPhotoError(true);
+ setPhotoBusy(false);
+ };
 
  const glucoseImpact = entry.glucoseBefore && entry.glucoseAfter
  ? entry.glucoseAfter - entry.glucoseBefore
@@ -342,6 +407,24 @@ function FoodLogCard({ entry, onDelete }: { entry: FoodLogEntry; onDelete: (id: 
  {entry.foods}
  </p>
 
+ {/* Foto opcional (se guarda dentro del registro en localStorage) */}
+ {entry.photo && (
+ <img src={entry.photo} alt={t('food.photoAlt')} className="w-full h-40 object-cover rounded-xl mt-2 border border-gray-700"/>
+ )}
+ <button
+ type="button"
+ onClick={handlePhoto}
+ disabled={photoBusy}
+ aria-label={t(entry.photo ? 'food.changePhoto' : 'food.addPhoto')}
+ className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-orange-400 hover:text-orange-300 transition disabled:opacity-50"
+ >
+ <Camera className="w-3.5 h-3.5" aria-hidden="true"/>
+ {photoBusy ? '...' : t(entry.photo ? 'food.changePhoto' : 'food.addPhoto')}
+ </button>
+ {photoError && (
+ <p role="alert" className="text-[11px] text-amber-300 mt-1">{t('food.photoError')}</p>
+ )}
+
  {/* Macros row */}
  <div className="flex items-center gap-3 mt-2">
  {entry.carbs !== undefined && (
@@ -365,7 +448,7 @@ function FoodLogCard({ entry, onDelete }: { entry: FoodLogEntry; onDelete: (id: 
  : 'bg-green-50 text-green-400 bg-green-900/20 text-green-400'
  }`}>
  <TrendingUp className="w-3 h-3"/>
- {glucoseImpact > 0 ? '+' : ''}{glucoseImpact} mg/dL
+ {glucoseImpact > 0 ? '+' : ''}{formatGlucose(glucoseImpact, unit)}
  </span>
  )}
  </div>
@@ -381,25 +464,26 @@ function FoodLogCard({ entry, onDelete }: { entry: FoodLogEntry; onDelete: (id: 
  <div className="relative flex-shrink-0">
  <button
  onClick={() => setShowDelete(!showDelete)}
+ aria-label={t('common.delete')}
  className="p-2 text-gray-300 text-gray-400 hover:text-red-500 hover:bg-red-50 hover:bg-red-900/20 rounded-xl transition-all"
  >
  <Trash2 className="w-4 h-4"/>
  </button>
  {showDelete && (
  <div className="absolute right-0 top-full mt-1 bg-gray-800 bg-gray-700 rounded-xl shadow-xl border border-gray-700 border-gray-600 z-10 p-2 min-w-[140px] animate-[fadeIn_0.15s_ease-out]">
- <p className="text-xs text-gray-400 mb-2 px-2">¿Eliminar registro?</p>
+ <p className="text-xs text-gray-400 mb-2 px-2">{t('food.deleteConfirm')}</p>
  <div className="flex gap-1">
  <button
  onClick={() => setShowDelete(false)}
  className="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-400 hover:bg-gray-700 hover:bg-gray-600 transition-all"
  >
- No
+ {t('common.no')}
  </button>
  <button
  onClick={() => { onDelete(entry.id); setShowDelete(false); }}
  className="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-red-500 hover:bg-red-600 transition-all"
  >
- Sí
+ {t('common.yes')}
  </button>
  </div>
  </div>

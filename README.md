@@ -109,3 +109,28 @@ Las alarmas de la app son **notificaciones locales nativas**, así que la Cloud 
 cd functions && npm install && npm run build && cd ..
 firebase deploy --only functions
 ```
+
+## 🆕 Mejoras recientes
+
+**Web / UI**
+- Tema claro/oscuro e idioma **es/en** seleccionables en *Configuración → Cuenta* (se recuerdan entre sesiones).
+- Unidad de glucosa **mg/dL ↔ mmol/L**; los datos se siguen guardando en mg/dL.
+- Informe PDF con **tus metas configuradas** y nombre `glucora-report-*.pdf` (jsPDF se carga bajo demanda).
+- **Adherencia** de medicamentos: marcar cada toma como *tomada* u *omitida*.
+- Banner global de **sin conexión**, pista de **modo demo** en el primer uso y fotos opcionales de comidas (cámara en Android, archivo en web).
+- Accesibilidad: `aria-label`, foco visible y roles semánticos.
+
+**Android / nativo**
+- APK **firmado de release** (`versionCode 3`), permisos de notificación y arranque, reprogramación de alarmas y splash/icono adaptativo.
+- Botón **back** nativo con historial WebView y **bloqueo opcional por PIN** (pantalla de privacidad; no sustituye contraseña).
+- Service worker FCM alineado a Firebase 13.5 y configuración enviada por `postMessage` (no en la URL).
+
+**Funcionamiento / datos**
+- Borrado de cuenta que elimina **todas** las subcolecciones antes de borrar el usuario de Auth.
+- Zona horaria del perfil para recordatorios y replay de escrituras offline con *last-write-wins*.
+- Reportes de error anonimizados, exportables desde *Configuración → Cuenta*; nunca salen del dispositivo.
+
+## 🧪 Calidad
+
+- **82 tests unitarios** (Vitest) y **7 tests E2E** (Playwright).
+- CI en GitHub: lint, audit, unitarios, E2E, `check:android` y build; workflow de APK firmado en cada push a `main`.

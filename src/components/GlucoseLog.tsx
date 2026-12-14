@@ -3,6 +3,8 @@ import { mealLabels } from '../types';
 import { getGlucoseStatus, formatTime, deleteEntry } from '../utils/helpers';
 import { Trash2, Syringe, Apple, Clock, Activity } from 'lucide-react';
 import EmptyState from './EmptyState';
+import { useUI } from '../contexts/UIContext';
+import { formatGlucose } from '../utils/glucoseUnits';
 
 interface GlucoseLogProps {
  entries: GlucoseEntry[];
@@ -18,6 +20,7 @@ function getGlucoseBg(value: number): string {
 }
 
 export default function GlucoseLog({ entries, onEntryDeleted }: GlucoseLogProps) {
+ const { t, unit } = useUI();
  const handleDelete = (id: string) => {
  const updated = deleteEntry(id);
  onEntryDeleted(updated);
@@ -25,8 +28,8 @@ export default function GlucoseLog({ entries, onEntryDeleted }: GlucoseLogProps)
     return (
       <EmptyState
         icon={Activity}
-        title="No hay mediciones registradas"
-        description="Comienza registrando tu primera medición de glucosa para ver tu historial completo."
+        title={t('glucose.noReadings')}
+        description={t('glucose.noReadingsDesc')}
         emoji="🩸"
       />
     );
@@ -65,13 +68,13 @@ export default function GlucoseLog({ entries, onEntryDeleted }: GlucoseLogProps)
  <div className="flex items-center gap-4">
  {/* Glucose value badge */}
  <div className={`w-16 h-14 rounded-xl flex flex-col items-center justify-center font-bold text-lg ${bgClass}`}>
- <span>{entry.value}</span>
+ <span>{formatGlucose(entry.value, unit, false)}</span>
  </div>
 
  <div>
  <div className="flex items-center gap-2">
  <span className="text-lg font-bold text-white">
- {entry.value} mg/dL
+ {formatGlucose(entry.value, unit)}
  </span>
  <span className={`text-sm ${status.color}`}>
  {status.emoji} {status.label}
@@ -105,7 +108,7 @@ export default function GlucoseLog({ entries, onEntryDeleted }: GlucoseLogProps)
  <button
  onClick={() => handleDelete(entry.id)}
  className="opacity-0 group-hover:opacity-100 p-2 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-all duration-200"
- title="Eliminar"
+ title={t('glucose.delete')} aria-label={t('glucose.delete')}
  >
  <Trash2 className="w-4 h-4"/>
  </button>

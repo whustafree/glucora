@@ -17,8 +17,10 @@ import {
  GoogleAuthProvider,
  type User,
 } from 'firebase/auth';
-import { doc, setDoc, deleteDoc } from 'firebase/firestore';
+import { doc, setDoc } from 'firebase/firestore';
 import { getFirebaseAuth, getFirestoreDB, isFirebaseConfigured } from '../firebase/config';
+import { eraseAllUserData } from '../utils/firestoreErasure';
+import { reportError } from '../utils/errorReporting';
 
 interface AuthContextValue {
  user: User | null;
@@ -149,34 +151,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
  const credential = EmailAuthProvider.credential(currentUser.email, password);
  await reauthenticateWithCredential(currentUser, credential);
 
- // Eliminar datos de Firestore
- try {
- const db = getFirestoreDB();
- const uid = currentUser.uid;
- const subcollections = ['medications', 'reminders', 'glucose', 'profile'];
- await Promise.allSettled(
- subcollections.map(col => deleteDoc(doc(db, 'users', uid, col, 'all')))
+ // ── Borrado completo de datos en la nube (privacidad) ──
+ // Firestore no borra subcolecciones al borrar el documento padre, así que
+ // usamos el borrado recursivo (SDK + REST). Solo si TODO se borró correctamente
+ // eliminamos la cuenta de Firebase Auth. Si algo falla, conservamos la cuenta
+ // para que el usuario pueda reintentar y no pierda el acceso a sus datos.
+ const erasure = await eraseAllUserData(currentUser.uid);
+ if (!erasure.ok) {
+ reportError(new Error('Account erasure incomplete'), { operation: 'delete_account' });
+ throw new Error(
+ `No se pudieron eliminar todos tus datos en la nube (${erasure.failed.length} operaciones fallaron). Tu cuenta se conservó por seguridad; inténtalo de nuevo.`
  );
- // Eliminar el documento del usuario
- await deleteDoc(doc(db, 'users', uid));
- } catch (err) {
- console.warn('Error eliminando datos de Firestore:', err);
  }
 
- // Eliminar datos locales
+ // Eliminar datos locales solo después de borrar la nube: así no se pierden
+ // datos locales si la nube falló y la cuenta se conservó.
  try {
  const keysToRemove = [
  'diabetes-app-entries',
  'diabetes-app-profile',
  'diabetes-app-medications',
  'diabetes-app-reminders',
+ 'diabetes-app-food-log',
+ 'diabetes-app-scheduled-notifications',
+ 'diabetes-app-notifications',
+ 'diabetes-app-notif-preferences',
+ 'diabetes-app-activity-log',
+ 'diabetes-app-med-adherence',
+ 'diabetes-app-medication-alarm-ids',
+ 'diabetes-app-glucose-unit',
+ 'diabetes-app-offline-queue',
+ 'diabetes-app-app-lock-pin',
+ 'glucora-glucose-targets',
+ 'glucora-error-reports',
+ 'diabetes-app-demo-user',
+ 'fcm-push-enabled',
  ];
  keysToRemove.forEach(key => localStorage.removeItem(key));
  } catch {
  // Local storage cleanup is best-effort; account deletion continues regardless.
  }
 
- // Eliminar la cuenta de Firebase Auth
+ // Eliminar la cuenta de Firebase Auth únicamente tras el borrado exitoso.
  await deleteUser(currentUser);
  };
 

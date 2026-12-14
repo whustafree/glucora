@@ -9,3 +9,5 @@ dist
 android/app/glucora-release.jks
 .env*
 !.env.example
+playwright-report
+test-results

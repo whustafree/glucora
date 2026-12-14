@@ -1,8 +1,10 @@
 import { useState, useMemo } from 'react';
 import { Scale, ArrowDown, Dumbbell, Droplets, Moon, Beef, Wheat, Salad, Target, Info, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
 import { loadProfile, calculateCalorieTargets, assessHealth, bmiCategoryLabels, getIdealWeightRange, generateDietRecommendation } from '../utils/health';
+import { useUI } from '../contexts/UIContext';
 
 export default function DietPlan() {
+ const { t } = useUI();
  const profile = useMemo(() => loadProfile(), []);
  const [deficitAmount, setDeficitAmount] = useState<250 | 500 | 750>(500);
  const [showInfo, setShowInfo] = useState(false);
@@ -26,7 +28,7 @@ export default function DietPlan() {
  return (
  <div className="max-w-lg mx-auto bg-gray-800 rounded-2xl p-8 shadow-sm border border-gray-700 text-center">
  <Scale className="w-12 h-12 text-gray-300 text-gray-400 mx-auto mb-4"/>
- <h2 className="text-xl font-bold text-white mb-2">Plan de Dieta Personalizado</h2>
+ <h2 className="text-xl font-bold text-white mb-2">{t('food.dietPersonalized')}</h2>
  <p className="text-gray-400 text-gray-400 text-sm mb-6">
  Para generar tu plan de dieta necesitas crear tu perfil primero.
  </p>
@@ -46,7 +48,7 @@ export default function DietPlan() {
  <div className="text-center">
  <div className="flex items-center justify-center gap-3 mb-2">
  <Scale className="w-7 h-7 text-emerald-600"/>
- <h2 className="text-2xl font-extrabold text-white">Plan de Dieta</h2>
+ <h2 className="text-2xl font-extrabold text-white">{t('food.dietTitle')}</h2>
  </div>
  <p className="text-gray-400 text-gray-400 text-sm">Déficit calórico personalizado para pérdida de peso saludable</p>
  </div>

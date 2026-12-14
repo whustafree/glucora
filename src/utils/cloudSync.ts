@@ -4,6 +4,7 @@ import {
   saveToCloudViaRest,
   loadFromCloudViaRest,
 } from './cloudSyncRest';
+import { reportError } from './errorReporting';
 
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 800;
@@ -85,12 +86,16 @@ export interface CloudData<T> {
 export async function saveToCloud<T>(
   uid: string,
   collectionName: string,
-  items: T[]
+  items: T[],
+  /** Fecha explícita para replicación last-write-wins; por defecto "ahora". */
+  updatedAt?: string
 ): Promise<boolean> {
+  const savedAt = updatedAt ?? new Date().toISOString();
+
   // ── Verificar si Firestore SDK está disponible ──
   if (!isFirestoreAvailable()) {
     console.info('[SDK] Firestore no disponible, yendo directo a REST API');
-    return saveToCloudViaRest(uid, collectionName, items);
+    return saveToCloudViaRest(uid, collectionName, items, savedAt);
   }
 
   // ── Intento 1: SDK de Firestore ──
@@ -100,13 +105,14 @@ export async function saveToCloud<T>(
       const ref = doc(db, 'users', uid, collectionName, 'all');
       await setDoc(ref, {
         items: JSON.parse(JSON.stringify(items)),
-        updatedAt: new Date().toISOString(),
+        updatedAt: savedAt,
       } satisfies CloudData<T>);
       return true;
     } catch (err: unknown) {
       // Error de aserción interna — Firestore SDK no es confiable, marcar como fallido
       if (isInternalAssertionError(err)) {
         console.error('[SDK] Error interno de Firestore SDK, deshabilitando SDK y usando REST API');
+        reportError(err, { operation: 'sdk_save' });
         markFirestoreFailed();
         break;
       }
@@ -125,7 +131,7 @@ export async function saveToCloud<T>(
 
   // ── Fallback: REST API ──
   console.info('[REST] Guardando usando REST API...');
-  return saveToCloudViaRest(uid, collectionName, items);
+  return saveToCloudViaRest(uid, collectionName, items, savedAt);
 }
 
 /**

@@ -10,12 +10,13 @@
  */
 
 import { getAuth } from 'firebase/auth';
+import { reportError } from './errorReporting';
 
 // ---------------------------------------------------------------------------
 // Configuración
 // ---------------------------------------------------------------------------
 
-const FIRESTORE_API_BASE = 'https://firestore.googleapis.com/v1';
+export const FIRESTORE_API_BASE = 'https://firestore.googleapis.com/v1';
 
 // ---------------------------------------------------------------------------
 // Helpers internos
@@ -45,6 +46,26 @@ async function getIdToken(): Promise<string> {
   const token = await user.getIdToken();
   if (!token) throw new Error('No se pudo obtener el token de autenticación');
   return token;
+}
+
+/**
+ * Contexto REST reutilizable (base URL autorizada + projectId + token).
+ * Lo usan tanto la sincronización como el borrado completo de datos
+ * (firestoreErasure.ts) para no depender del SDK cuando éste falla.
+ */
+export async function getFirestoreRestContext(): Promise<{
+  projectId: string;
+  token: string;
+  baseUrl: string;
+}> {
+  const projectId = getProjectId();
+  if (!projectId) throw new Error('Firestore projectId no configurado');
+  const token = await getIdToken();
+  return {
+    projectId,
+    token,
+    baseUrl: `${FIRESTORE_API_BASE}/projects/${projectId}/databases/(default)/documents`,
+  };
 }
 
 /**
@@ -154,19 +175,20 @@ export interface CloudData<T> {
 export async function saveToCloudViaRest<T>(
   uid: string,
   collectionName: string,
-  items: T[]
+  items: T[],
+  /** Fecha explícita para replicación last-write-wins; por defecto "ahora". */
+  updatedAt?: string
 ): Promise<boolean> {
   try {
-    const projectId = getProjectId();
-    const token = await getIdToken();
+    const context = await getFirestoreRestContext();
     const docPath = buildDocPath(uid, collectionName);
 
     const data: CloudData<T> = {
       items: JSON.parse(JSON.stringify(items)),
-      updatedAt: new Date().toISOString(),
+      updatedAt: updatedAt ?? new Date().toISOString(),
     };
 
-    const url = `${FIRESTORE_API_BASE}/projects/${projectId}/databases/(default)/documents/${docPath}`;
+    const url = `${context.baseUrl}/${docPath}`;
 
     const body = {
       fields: objectToDocument(data as unknown as Record<string, unknown>),
@@ -177,7 +199,7 @@ export async function saveToCloudViaRest<T>(
     let res = await fetch(updateUrl, {
       method: 'PATCH',
       headers: {
-        'Authorization': `Bearer ${token}`,
+        'Authorization': `Bearer ${context.token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
@@ -188,7 +210,7 @@ export async function saveToCloudViaRest<T>(
       res = await fetch(url, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${token}`,
+          'Authorization': `Bearer ${context.token}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(body),
@@ -198,12 +220,14 @@ export async function saveToCloudViaRest<T>(
     if (!res.ok) {
       const errText = await res.text().catch(() => 'Unknown error');
       console.error(`[REST] Error guardando ${collectionName}: ${res.status} ${errText}`);
+      reportError(new Error(`Firestore REST save failed (${res.status})`), { operation: 'rest_save' });
       return false;
     }
 
     return true;
   } catch (err) {
     console.error(`[REST] Error guardando ${collectionName} en la nube:`, err);
+    reportError(err, { operation: 'rest_save' });
     return false;
   }
 }
@@ -217,16 +241,15 @@ export async function loadFromCloudViaRest<T>(
   collectionName: string
 ): Promise<CloudData<T> | null> {
   try {
-    const projectId = getProjectId();
-    const token = await getIdToken();
+    const context = await getFirestoreRestContext();
     const docPath = buildDocPath(uid, collectionName);
 
-    const url = `${FIRESTORE_API_BASE}/projects/${projectId}/databases/(default)/documents/${docPath}`;
+    const url = `${context.baseUrl}/${docPath}`;
 
     const res = await fetch(url, {
       method: 'GET',
       headers: {
-        'Authorization': `Bearer ${token}`,
+        'Authorization': `Bearer ${context.token}`,
       },
     });
 
@@ -249,6 +272,7 @@ export async function loadFromCloudViaRest<T>(
     return obj;
   } catch (err) {
     console.error(`[REST] Error cargando ${collectionName} desde la nube:`, err);
+    reportError(err, { operation: 'rest_load' });
     return null; // No propagar el error, retornar null para que el llamador continúe normalmente
   }
 }
