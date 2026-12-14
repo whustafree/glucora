@@ -50,6 +50,7 @@ private val NAV_ITEMS = listOf(
     NavItem("glucose", "nav_glucose", "🩸"),
     NavItem("medications", "nav_medications", "💊"),
     NavItem("food", "nav_food", "🍽️"),
+    NavItem("meal_planner", "nav_meal_planner", "📅"),
     NavItem("settings", "nav_settings", "⚙️"),
 )
 
@@ -155,6 +156,7 @@ fun GlucoraApp(activity: FragmentActivity) {
                 composable("glucose") { GlucoseScreen() }
                 composable("medications") { MedicationsScreen() }
                 composable("food") { FoodLogScreen() }
+                composable("meal_planner") { MealPlannerScreen() }
                 composable("settings") { SettingsScreen(activity = activity, authState = authState) }
             }
         }

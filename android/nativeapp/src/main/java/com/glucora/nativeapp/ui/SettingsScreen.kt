@@ -1,6 +1,7 @@
 package com.glucora.nativeapp.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
@@ -45,6 +46,7 @@ import com.glucora.nativeapp.data.UserProfileEntity
 import com.glucora.nativeapp.ui.components.PrimaryButton
 import com.glucora.nativeapp.ui.components.SectionCard
 import com.glucora.nativeapp.ui.theme.rememberStrings
+import com.glucora.nativeapp.util.PdfExporter
 import com.glucora.nativeapp.util.nowIso
 import com.glucora.nativeapp.util.parseNumber
 import kotlinx.coroutines.launch
@@ -57,6 +59,19 @@ fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
     val scope = rememberCoroutineScope()
     val settings = AppContainer.settings
     val repo = AppContainer.repository
+
+    val googleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        scope.launch {
+            val res = AppContainer.auth.handleGoogleSignInResult(result.data ?: Intent())
+            Toast.makeText(
+                context,
+                if (res.isSuccess) t("auth_signed_in") else t("auth_error"),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     val targets by repo.targets.collectAsState(initial = null)
     val profile by repo.profile.collectAsState(initial = null)
@@ -123,6 +138,33 @@ fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
                     val message = if (result.isSuccess) t("import_done") else t("import_error")
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 }
+            }
+        }
+    }
+    val pdfLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = runCatching {
+                    val pdfBytes = PdfExporter.buildReportPdf(
+                        PdfExporter.ReportData(
+                            glucose = repo.allGlucose(),
+                            food = repo.allFood(),
+                            targets = repo.targetsOnce(),
+                            unit = unit,
+                            profileName = profile?.name,
+                        )
+                    )
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("No se pudo abrir el archivo PDF")
+                    stream.use { it.write(pdfBytes) }
+                }
+                Toast.makeText(
+                    context,
+                    if (result.isSuccess) t("export_done") else t("export_pdf_error"),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
         }
     }
@@ -262,6 +304,13 @@ fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
                 }, modifier = Modifier.fillMaxWidth()) { Text(t("register")) }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = {
+                    runCatching { googleLauncher.launch(AppContainer.auth.googleSignInIntent(activity)) }
+                        .onFailure {
+                            Toast.makeText(context, t("auth_error"), Toast.LENGTH_SHORT).show()
+                        }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Google") }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = {
                     scope.launch { AppContainer.auth.enterDemo() }
                 }, modifier = Modifier.fillMaxWidth()) { Text(t("demo_mode")) }
             } else {
@@ -312,6 +361,14 @@ fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = { importLauncher.launch("application/json") }, modifier = Modifier.fillMaxWidth()) {
                 Text(t("import_json"))
+            }
+        }
+
+        SectionCard(t("export_pdf")) {
+            Text(t("pdf_report_title"), style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = { pdfLauncher.launch("glucora-informe.pdf") }, modifier = Modifier.fillMaxWidth()) {
+                Text(t("export_pdf"))
             }
         }
 

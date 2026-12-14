@@ -42,6 +42,9 @@ interface GlucoraDao {
     @Query("SELECT * FROM sync_state")
     fun observeSyncState(): Flow<List<SyncStateEntity>>
 
+    @Query("SELECT * FROM meal_plan ORDER BY dayIndex ASC, slot ASC")
+    fun observeMealPlan(): Flow<List<MealPlanEntity>>
+
     // ── One-shot reads (sync + export) ──
     @Query("SELECT * FROM glucose_entries")
     suspend fun allGlucose(): List<GlucoseEntryEntity>
@@ -67,6 +70,9 @@ interface GlucoraDao {
     @Query("SELECT * FROM sync_state WHERE collection = :name")
     suspend fun syncState(name: String): SyncStateEntity?
 
+    @Query("SELECT * FROM meal_plan ORDER BY dayIndex ASC, slot ASC")
+    suspend fun allMealPlan(): List<MealPlanEntity>
+
     // ── Writes ──
     @Upsert
     suspend fun upsertGlucose(entry: GlucoseEntryEntity)
@@ -91,6 +97,9 @@ interface GlucoraDao {
 
     @Upsert
     suspend fun upsertSyncState(value: SyncStateEntity)
+
+    @Upsert
+    suspend fun upsertMealPlan(entry: MealPlanEntity)
 
     @Delete
     suspend fun deleteGlucose(entry: GlucoseEntryEntity)
@@ -130,8 +139,9 @@ interface GlucoraDao {
         GlucoseTargetsEntity::class,
         DoseAdherenceEntity::class,
         SyncStateEntity::class,
+        MealPlanEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)

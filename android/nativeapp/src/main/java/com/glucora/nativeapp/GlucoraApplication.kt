@@ -7,6 +7,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.glucora.nativeapp.data.SyncWorker
+import com.glucora.nativeapp.messaging.GlucoraMessagingService
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import java.util.concurrent.TimeUnit
@@ -16,6 +17,7 @@ class GlucoraApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         initFirebase()
+        GlucoraMessagingService.ensureChannel(this)
         schedulePeriodicSync()
     }
 

@@ -35,6 +35,7 @@ class GlucoraRepository(
     val targets: Flow<GlucoseTargetsEntity?> = dao.observeTargets()
     val adherence: Flow<List<DoseAdherenceEntity>> = dao.observeAdherence()
     val syncState: Flow<List<SyncStateEntity>> = dao.observeSyncState()
+    val mealPlan: Flow<List<MealPlanEntity>> = dao.observeMealPlan()
 
     // ── User writes ──
     suspend fun saveGlucose(entry: GlucoseEntryEntity) {
@@ -102,11 +103,18 @@ class GlucoraRepository(
         dao.upsertAdherence(DoseAdherenceEntity(doseKey = key, status = status, at = nowIso()))
     }
 
+    /** The weekly meal plan is local-only and does not trigger a cloud sync. */
+    suspend fun saveMealPlan(entry: MealPlanEntity) {
+        dao.upsertMealPlan(entry.copy(updatedAt = nowIso()))
+    }
+
     // ── Sync-facing helpers (no side effects) ──
     suspend fun allGlucose(): List<GlucoseEntryEntity> = dao.allGlucose()
     suspend fun allMedications(): List<MedicationEntity> = dao.allMedications()
     suspend fun allFood(): List<FoodLogEntryEntity> = dao.allFood()
     suspend fun allReminders(): List<ReminderEntity> = dao.allReminders()
+    suspend fun allMealPlan(): List<MealPlanEntity> = dao.allMealPlan()
+    suspend fun targetsOnce(): GlucoseTargetsEntity? = dao.targetsOnce()
     suspend fun syncStamp(name: String): String = dao.syncState(name)?.lastSyncedAt.orEmpty()
 
     suspend fun setSyncState(name: String, at: String) {

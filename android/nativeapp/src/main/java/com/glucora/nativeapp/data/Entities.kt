@@ -49,6 +49,20 @@ data class FoodLogEntryEntity(
     val glucoseAfter: Double? = null,
     val createdAt: String,
     val updatedAt: String? = null,
+    /** Absolute path to a locally cached meal photo (nullable for web imports). */
+    val photoPath: String? = null,
+)
+
+/**
+ * Editable 7-day meal plan. One row per (dayIndex, slot) pair, kept on-device.
+ * dayIndex follows Monday = 0 … Sunday = 6.
+ */
+@Entity(tableName = "meal_plan", primaryKeys = ["dayIndex", "slot"])
+data class MealPlanEntity(
+    val dayIndex: Int,
+    val slot: String,
+    val text: String = "",
+    val updatedAt: String? = null,
 )
 
 @Entity(tableName = "reminders")

@@ -28,6 +28,7 @@ android {
         buildConfigField 'String', 'FIREBASE_STORAGE_BUCKET', "\"${firebaseEnv('VITE_FIREBASE_STORAGE_BUCKET', 'demo.appspot.com')}\""
         buildConfigField 'String', 'FIREBASE_MESSAGING_SENDER_ID', "\"${firebaseEnv('VITE_FIREBASE_MESSAGING_SENDER_ID', '000000000000')}\""
         buildConfigField 'String', 'FIREBASE_APP_ID', "\"${firebaseEnv('VITE_FIREBASE_APP_ID', '1:000000000000:android:0000000000000000')}\""
+        buildConfigField 'String', 'GOOGLE_WEB_CLIENT_ID', "\"${firebaseEnv('GOOGLE_WEB_CLIENT_ID', '')}\""
     }
 
     signingConfigs {
@@ -86,4 +87,7 @@ dependencies {
     implementation 'androidx.biometric:biometric:1.4.0'
     implementation 'androidx.core:core-splashscreen:1.2.0'
     implementation 'com.google.code.gson:gson:2.13.2'
+    implementation 'com.google.firebase:firebase-messaging'
+    implementation 'com.google.android.gms:play-services-auth:21.4.0'
+    implementation 'androidx.core:core-ktx:1.17.0'
 }
