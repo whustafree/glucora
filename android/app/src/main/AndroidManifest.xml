@@ -1,29 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!--
-      ─── SAFE-AREA / DISPLAY CUTOUT NOTES FOR THE WEB LAYER ───
-      The Capacitor WebView draws edge-to-edge on modern Android devices. The
-      parent (src/index.css, owned elsewhere) should expose these CSS variables
-      and apply them as padding on fixed headers/footers so content is never
-      hidden by the status bar, navigation bar or camera cutout:
-
-        :root {
-          --sat: env(safe-area-inset-top, 0px);
-          --sar: env(safe-area-inset-right, 0px);
-          --sab: env(safe-area-inset-bottom, 0px);
-          --sal: env(safe-area-inset-left, 0px);
-        }
-        .safe-top    { padding-top:    max(var(--sat), 0px); }
-        .safe-bottom { padding-bottom: max(var(--sab), 0px); }
-        .safe-x      { padding-left:   max(var(--sal), 0px);
-                       padding-right:  max(var(--sar), 0px); }
-
-      Native-side counterpart (kept conservative / not enabled here to avoid
-      changing current layout): android:windowLayoutInDisplayCutoutMode="shortEdges"
-      on the launch theme would let the WebView reach the cutout. If that is
-      enabled later, the CSS variables above become mandatory.
-    -->
+    <!-- Safe-area CSS variables live in src/index.css. -->
 
     <application
         android:allowBackup="false"
