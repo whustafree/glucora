@@ -46,12 +46,53 @@ export function collectAllData(userEmail?: string | null): ExportData {
   };
 }
 
+export interface ImportResult {
+  ok: boolean;
+  restored: string[];
+  skipped: string[];
+  error?: string;
+}
+
+/**
+ * Restaura un export de Glucora. Sólo se escriben claves conocidas y se
+ * fusionan con los datos actuales (nunca se borra nada). Los valores que ya
+ * eran texto se guardan tal cual; el resto se vuelve a serializar como JSON.
+ */
+export function importData(json: string): ImportResult {
+  const restored: string[] = [];
+  const skipped: string[] = [];
+  try {
+    const parsed = JSON.parse(json) as { version?: string; data?: Record<string, unknown> };
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.data !== 'object' || parsed.data === null) {
+      return { ok: false, restored, skipped, error: 'El archivo no es un export válido de Glucora.' };
+    }
+    for (const key of STORAGE_KEYS) {
+      if (!(key in parsed.data)) continue;
+      const value = parsed.data[key];
+      try {
+        localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+        restored.push(key);
+      } catch {
+        skipped.push(key);
+      }
+    }
+    return { ok: restored.length > 0, restored, skipped };
+  } catch (err) {
+    return {
+      ok: false,
+      restored,
+      skipped,
+      error: err instanceof Error ? err.message : 'No se pudo leer el archivo.',
+    };
+  }
+}
+
 export function downloadJson(data: ExportData, filename?: string): void {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename || `diabetes-control-export-${new Date().toISOString().split('T')[0]}.json`;
+  a.download = filename || `glucora-export-${new Date().toISOString().split('T')[0]}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

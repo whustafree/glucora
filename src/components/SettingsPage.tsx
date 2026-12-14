@@ -1,13 +1,13 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, type ChangeEvent } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import {
  User, Lock, Mail, LogOut, Trash2, AlertCircle, Eye, EyeOff,
  CheckCircle2, Loader2, AlertTriangle, History, Shield, Clock,
- Download, Bell, Droplets, Sun, Moon, Languages, Gauge
+ Download, Upload, Bell, Droplets, Sun, Moon, Languages, Gauge
 } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 import { getActivityLog, addActivity, clearActivityLog } from '../utils/activityLog';
-import { collectAllData, downloadJson, getExportStats } from '../utils/dataExport';
+import { collectAllData, downloadJson, getExportStats, importData } from '../utils/dataExport';
 import { getNotifPreferences, setNotifPreference, setAllNotifPreferences, NOTIF_TYPES, type NotifType } from '../utils/notificationPreferences';
 import { DEFAULT_TARGETS, loadTargets, normalizeTargets, saveTargets } from '../utils/glucoseTargets';
 import { useUI } from '../contexts/UIContext';
@@ -166,6 +166,7 @@ export default function SettingsPage() {
  const [exportStats, setExportStats] = useState(getExportStats);
  const [exporting, setExporting] = useState(false);
  const [pdfExporting, setPdfExporting] = useState(false);
+ const [importMessage, setImportMessage] = useState('');
 
  // ─── Notification Preferences ───
  const [notifPrefs, setNotifPrefs] = useState<Record<NotifType, boolean>>(getNotifPreferences);
@@ -284,6 +285,23 @@ export default function SettingsPage() {
  addActivity({ type: 'settings_change', label: 'Exportación de datos', detail: 'Datos exportados como JSON' });
  } finally {
  setExporting(false);
+ }
+ };
+
+ // ─── Handle Import JSON ───
+ const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
+ const file = event.target.files?.[0];
+ event.target.value = '';
+ if (!file) return;
+ try {
+ const result = importData(await file.text());
+ setImportMessage(result.ok
+  ? `Restauradas ${result.restored.length} claves. Recargá la app para ver los cambios.`
+  : (result.error || 'No se restauraron datos.'));
+ setExportStats(getExportStats());
+ addActivity({ type: 'settings_change', label: 'Importación de datos', detail: `${result.restored.length} claves restauradas` });
+ } catch (err) {
+ setImportMessage(err instanceof Error ? err.message : 'No se pudo importar el archivo.');
  }
  };
 
@@ -600,7 +618,24 @@ export default function SettingsPage() {
  <Loader2 className={`w-4 h-4 ${pdfExporting ? 'animate-spin' : ''}`} />
  {pdfExporting ? t('settings.generatingPdf') : t('settings.exportPdf')}
  </button>
+ <label
+ htmlFor="glucora-import-json"
+ className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-amber-400 bg-amber-900/20 hover:bg-amber-900/40 border border-amber-700 transition-all cursor-pointer"
+ >
+ <Upload className="w-4 h-4"/>
+ Importar JSON
+ </label>
+ <input
+ id="glucora-import-json"
+ type="file"
+ accept="application/json,.json"
+ onChange={handleImport}
+ className="hidden"
+ />
  </div>
+ {importMessage && (
+ <p className="mt-3 text-xs text-gray-300 bg-gray-700/50 rounded-lg p-2" role="status">{importMessage}</p>
+ )}
  </div>
 
  {/* Preferencias de Notificaciones */}

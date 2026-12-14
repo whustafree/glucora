@@ -133,4 +133,6 @@ firebase deploy --only functions
 ## 🧪 Calidad
 
 - **82 tests unitarios** (Vitest) y **7 tests E2E** (Playwright).
-- CI en GitHub: lint, audit, unitarios, E2E, `check:android` y build; workflow de APK firmado en cada push a `main`.
+- `npm run test:coverage` mide la lógica pura: ~81% líneas / ~80% statements, con umbrales en CI.
+- CI en GitHub: lint, audit, tests con cobertura, E2E, `check:android` y build.
+- Cada push a `main` genera un **APK firmado** y lo publica en **GitHub Releases** (`v1.1.0-<sha>`), además del artifact de Actions.

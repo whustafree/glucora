@@ -11,3 +11,4 @@ android/app/glucora-release.jks
 !.env.example
 playwright-report
 test-results
+coverage

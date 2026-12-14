@@ -14,6 +14,8 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -74,3 +76,16 @@ jobs:
           name: Glucora-Release
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Publish signed APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.1.0-${GITHUB_SHA::7}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG ya existe; se omite."
+          else
+            gh release create "$TAG" android/app/build/outputs/apk/release/app-release.apk \
+              --title "Glucora $TAG" \
+              --notes "APK firmado de release generado desde main (${GITHUB_SHA::7}). Glucora es una herramienta de registro personal; no sustituye la consulta médica."
+          fi

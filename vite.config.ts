@@ -87,6 +87,28 @@ export default defineConfig({
   ],
   test: {
     include: ['src/**/*.test.ts'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html'],
+      reportsDirectory: 'coverage',
+      // Cobertura de la lógica pura con tests; la UI se cubre con Playwright.
+      include: [
+        'src/utils/glucoseTargets.ts',
+        'src/utils/healthScore.ts',
+        'src/utils/medicationAlarms.ts',
+        'src/utils/helpers.ts',
+        'src/utils/foodLog.ts',
+        'src/utils/meals.ts',
+        'src/types/index.ts',
+      ],
+      thresholds: {
+        statements: 79,
+        branches: 70,
+        functions: 75,
+        lines: 80,
+      },
+      exclude: ['src/**/*.test.ts', 'src/main.tsx', 'src/vite-env.d.ts'],
+    },
   },
   build: {
     rollupOptions: {
