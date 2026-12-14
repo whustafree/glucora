@@ -32,7 +32,7 @@ android {
 
     signingConfigs {
         release {
-            storeFile file(System.getenv('ANDROID_KEYSTORE_FILE') ?: '../app/glucora-release.jks')
+            storeFile file("${rootDir}/app/glucora-release.jks")
             storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
             keyAlias System.getenv('ANDROID_KEY_ALIAS')
             keyPassword System.getenv('ANDROID_KEY_PASSWORD')
