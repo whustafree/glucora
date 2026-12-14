@@ -144,6 +144,7 @@ Además del APK WebView (`com.glucora.app`), el repo incluye el módulo **`:nati
 - Alarmas nativas con `AlarmManager`, boot receiver, notificación de dosis, y export/import JSON con las **mismas claves** que la PWA (migración sin perder datos).
 - Se instala **junto** al APK WebView (paquetes distintos). Firebase se inicializa desde `BuildConfig.FIREBASE_*` (no se necesita `google-services.json`).
 - Incluye **exportar PDF nativo**, **fotos en comidas** (FileProvider), **planificador semanal de comidas**, **FCM push** (token en `users/{uid}/fcmTokens/{token}`) y **Google Sign-In** opcional.
+- Paridad de UI con la web: dashboard con anillo de estado, gráfica con banda de objetivo, *timeline* del día, heatmap de 12 semanas y health score; pantallas de **recordatorios**, **notificaciones**, **registro de actividad** y onboarding.
 
 > ⚠️ Para que **sign-in funcione en la app nativa** hay que registrar la app Android `com.glucora.native` en Firebase Console con el SHA-1 del keystore de release:
 > `17:BF:86:F0:DE:A8:51:8F:2D:29:67:F5:E1:03:36:55:6B:7E:5E:D0`.
