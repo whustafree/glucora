@@ -19,6 +19,9 @@ import com.glucora.nativeapp.util.nowIso
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -42,6 +45,9 @@ class GlucoraRepository(
     private val webPrefs = context.getSharedPreferences("glucora_web_settings", Context.MODE_PRIVATE)
 
     companion object {
+        /** Mirrors the web activity log cap in src/utils/activityLog.ts. */
+        private const val MAX_ACTIVITY_EVENTS = 50
+
         /** Mirrors src/utils/dataExport.ts STORAGE_KEYS (authoritative web set). */
         private val OPAQUE_KEYS = listOf(
             "diabetes-app-notifications",
@@ -65,6 +71,9 @@ class GlucoraRepository(
     val adherence: Flow<List<DoseAdherenceEntity>> = dao.observeAdherence()
     val syncState: Flow<List<SyncStateEntity>> = dao.observeSyncState()
     val mealPlan: Flow<List<MealPlanEntity>> = dao.observeMealPlan()
+    val notificationEvents: Flow<List<NotificationEventEntity>> = dao.observeNotificationEvents()
+    val activityEvents: Flow<List<ActivityEventEntity>> = dao.observeActivityEvents()
+    val reminderStatuses: Flow<List<ReminderStatusEntity>> = dao.observeReminderStatuses()
 
     // ── User writes ──
     suspend fun saveGlucose(entry: GlucoseEntryEntity) {
@@ -135,6 +144,68 @@ class GlucoraRepository(
     /** The weekly meal plan is local-only and does not trigger a cloud sync. */
     suspend fun saveMealPlan(entry: MealPlanEntity) {
         dao.upsertMealPlan(entry.copy(updatedAt = nowIso()))
+    }
+
+    // ── Local notification / activity history (no cloud sync) ──
+
+    /** Records an in-app notification event for the Notifications screen. */
+    suspend fun recordNotification(title: String, body: String) {
+        dao.upsertNotificationEvent(
+            NotificationEventEntity(
+                id = UUID.randomUUID().toString(),
+                title = title,
+                body = body,
+                timestamp = nowIso(),
+                read = false,
+            )
+        )
+    }
+
+    /**
+     * Convenience hook for the dose alarm path: other screens/receivers can call
+     * this whenever a dose reminder is shown so it also appears in the in-app list.
+     */
+    suspend fun recordDoseNotification(medName: String, dosage: String) {
+        val body = if (dosage.isBlank()) "Es hora de tu dosis" else "Toma $dosage"
+        recordNotification("💊 $medName", body)
+    }
+
+    suspend fun markAllNotificationsRead() = dao.markAllNotificationsRead()
+
+    suspend fun clearNotifications() = dao.clearNotifications()
+
+    /** Adds an activity event, keeping at most 50 rows like the web app. */
+    suspend fun addActivity(type: String, label: String, detail: String? = null) {
+        dao.upsertActivityEvent(
+            ActivityEventEntity(
+                id = UUID.randomUUID().toString(),
+                type = type,
+                label = label,
+                detail = detail,
+                timestamp = nowIso(),
+            )
+        )
+        val overflow = dao.allActivityEvents().drop(MAX_ACTIVITY_EVENTS)
+        overflow.forEach { dao.deleteActivityEvent(it) }
+    }
+
+    suspend fun clearActivity() = dao.clearActivityEvents()
+
+    /** Local calendar day key used by the reminder "done today" toggle. */
+    fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+
+    fun isReminderDoneToday(status: ReminderStatusEntity): Boolean = status.doneOn == todayKey()
+
+    suspend fun setReminderDone(reminderId: String, done: Boolean) {
+        val current = dao.reminderStatus(reminderId) ?: ReminderStatusEntity(reminderId)
+        dao.upsertReminderStatus(
+            current.copy(doneOn = if (done) todayKey() else null, updatedAt = nowIso())
+        )
+    }
+
+    suspend fun markReminderFired(reminderId: String) {
+        val current = dao.reminderStatus(reminderId) ?: ReminderStatusEntity(reminderId)
+        dao.upsertReminderStatus(current.copy(lastFiredAt = nowIso(), updatedAt = nowIso()))
     }
 
     // ── Sync-facing helpers (no side effects) ──

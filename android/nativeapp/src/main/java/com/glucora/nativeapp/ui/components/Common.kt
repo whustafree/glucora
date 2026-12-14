@@ -65,3 +65,26 @@ fun LabeledValue(label: String, value: String, modifier: Modifier = Modifier) {
         Text(value, style = MaterialTheme.typography.titleMedium)
     }
 }
+
+/** Compact value-over-label tile used by the dashboard insight cards. */
+@Composable
+fun StatChip(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    valueColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+) {
+    val resolvedColor = if (valueColor == androidx.compose.ui.graphics.Color.Unspecified) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        valueColor
+    }
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleSmall, color = resolvedColor)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

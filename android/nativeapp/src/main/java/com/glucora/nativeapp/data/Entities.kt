@@ -122,3 +122,39 @@ data class SyncStateEntity(
 
 /** Shape of each value under the web `diabetes-app-med-adherence` map. */
 data class AdherenceValue(val status: String, val at: String)
+
+/**
+ * In-app notification history kept on-device (web `diabetes-app-notifications`).
+ * Local-first: recording an event never requires network access.
+ */
+@Entity(tableName = "notification_event")
+data class NotificationEventEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val body: String,
+    val timestamp: String,
+    val read: Boolean = false,
+)
+
+/**
+ * Local activity log entry, mirroring the web `diabetes-app-activity-log` shape
+ * (id, type, label, detail?, timestamp).
+ */
+@Entity(tableName = "activity_event")
+data class ActivityEventEntity(
+    @PrimaryKey val id: String,
+    val type: String,
+    val label: String,
+    val detail: String? = null,
+    val timestamp: String,
+)
+
+/** On-device runtime state for a reminder (e.g. "done today", snooze). */
+@Entity(tableName = "reminder_status")
+data class ReminderStatusEntity(
+    @PrimaryKey val reminderId: String,
+    val lastFiredAt: String? = null,
+    val snoozedUntil: String? = null,
+    val doneOn: String? = null,
+    val updatedAt: String? = null,
+)

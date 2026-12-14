@@ -43,27 +43,47 @@ import com.glucora.nativeapp.ui.components.PrimaryButton
 import com.glucora.nativeapp.ui.theme.GlucoraTheme
 import com.glucora.nativeapp.ui.theme.rememberStrings
 
-private data class NavItem(val route: String, val labelKey: String, val emoji: String)
+/**
+ * Existing tabs keep using Strings.kt keys; new tabs carry inline bilingual
+ * labels so Strings.kt can stay owned by another agent.
+ */
+private data class NavItem(
+    val route: String,
+    val emoji: String,
+    val labelKey: String? = null,
+    val labelEs: String? = null,
+    val labelEn: String? = null,
+)
 
 private val NAV_ITEMS = listOf(
-    NavItem("dashboard", "nav_dashboard", "🏠"),
-    NavItem("glucose", "nav_glucose", "🩸"),
-    NavItem("medications", "nav_medications", "💊"),
-    NavItem("food", "nav_food", "🍽️"),
-    NavItem("meal_planner", "nav_meal_planner", "📅"),
-    NavItem("settings", "nav_settings", "⚙️"),
+    NavItem("dashboard", "🏠", labelKey = "nav_dashboard"),
+    NavItem("glucose", "🩸", labelKey = "nav_glucose"),
+    NavItem("medications", "💊", labelKey = "nav_medications"),
+    NavItem("food", "🍽️", labelKey = "nav_food"),
+    NavItem("meal_planner", "📅", labelKey = "nav_meal_planner"),
+    NavItem("reminders", "⏰", labelEs = "Recordatorios", labelEn = "Reminders"),
+    NavItem("notifications", "🔔", labelEs = "Avisos", labelEn = "Alerts"),
+    NavItem("settings", "⚙️", labelKey = "nav_settings"),
 )
+
+private fun NavItem.label(t: (String) -> String, lang: String): String =
+    labelKey?.let { t(it) } ?: if (lang == "es") labelEs.orEmpty() else labelEn.orEmpty()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GlucoraApp(activity: FragmentActivity) {
     val context = LocalContext.current
     val t = rememberStrings()
+    val lang by AppContainer.settings.language.collectAsState(initial = "es")
     val themeValue by AppContainer.settings.theme.collectAsState(initial = "system")
     val biometric by AppContainer.settings.biometricLock.collectAsState(initial = false)
+    // Initial true avoids flashing onboarding before DataStore emits; a stored
+    // false still switches to the first-launch flow on the first frame.
+    val onboardingSeen by AppContainer.settings.onboardingSeen.collectAsState(initial = true)
     val authState by AppContainer.auth.state.collectAsState(initial = AuthState())
     var unlocked by remember { mutableStateOf(!biometric) }
     val navController = rememberNavController()
+    val navEntry by navController.currentBackStackEntryAsState()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -136,40 +156,45 @@ fun GlucoraApp(activity: FragmentActivity) {
                 androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
                 PrimaryButton(t("unlock")) { showBiometricPrompt() }
             }
-            return@GlucoraTheme
-        }
-
-        Scaffold(
-            topBar = {
-                TopAppBar(title = { Text(t(titleKeyFor(navController))) })
-            },
-            bottomBar = { GlucoraBottomBar(navController, t) },
-        ) { padding ->
-            NavHost(
-                navController = navController,
-                startDestination = "dashboard",
-                modifier = Modifier.padding(padding),
-            ) {
-                composable("dashboard") {
-                    DashboardScreen(onOpen = { route -> navController.navigate(route) })
+        } else if (!onboardingSeen) {
+            OnboardingScreen(onFinished = { /* DataStore flow removes this screen. */ })
+        } else {
+            Scaffold(
+                topBar = {
+                    TopAppBar(title = { Text(titleFor(navEntry?.destination?.route, t, lang)) })
+                },
+                bottomBar = { GlucoraBottomBar(navController, t, lang) },
+            ) { padding ->
+                NavHost(
+                    navController = navController,
+                    startDestination = "dashboard",
+                    modifier = Modifier.padding(padding),
+                ) {
+                    composable("dashboard") {
+                        DashboardScreen(onOpen = { route -> navController.navigate(route) })
+                    }
+                    composable("glucose") { GlucoseScreen() }
+                    composable("medications") { MedicationsScreen() }
+                    composable("food") { FoodLogScreen() }
+                    composable("meal_planner") { MealPlannerScreen() }
+                    composable("reminders") { RemindersScreen() }
+                    composable("notifications") { NotificationsScreen() }
+                    composable("settings") { SettingsScreen(activity = activity, authState = authState) }
                 }
-                composable("glucose") { GlucoseScreen() }
-                composable("medications") { MedicationsScreen() }
-                composable("food") { FoodLogScreen() }
-                composable("meal_planner") { MealPlannerScreen() }
-                composable("settings") { SettingsScreen(activity = activity, authState = authState) }
             }
         }
     }
 }
 
-private fun titleKeyFor(navController: NavHostController): String {
-    val route = navController.currentBackStackEntry?.destination?.route
-    return NAV_ITEMS.firstOrNull { it.route == route }?.labelKey ?: "app_name"
-}
+private fun titleFor(route: String?, t: (String) -> String, lang: String): String =
+    NAV_ITEMS.firstOrNull { it.route == route }?.label(t, lang) ?: t("app_name")
 
 @Composable
-private fun GlucoraBottomBar(navController: NavHostController, t: (String) -> String) {
+private fun GlucoraBottomBar(
+    navController: NavHostController,
+    t: (String) -> String,
+    lang: String,
+) {
     val entry by navController.currentBackStackEntryAsState()
     val currentRoute = entry?.destination?.route
     NavigationBar {
@@ -186,7 +211,7 @@ private fun GlucoraBottomBar(navController: NavHostController, t: (String) -> St
                     }
                 },
                 icon = { Text(item.emoji) },
-                label = { Text(t(item.labelKey)) },
+                label = { Text(item.label(t, lang)) },
                 alwaysShowLabel = true,
             )
         }

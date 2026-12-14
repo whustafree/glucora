@@ -133,6 +133,7 @@ fun MedicationsScreen() {
                     body = "${dose.medName} ${dose.dosage} · ${formatTime(dose.doseAt)}",
                     dose = "${dose.medName} ${dose.dosage}",
                 )
+                repo.recordDoseNotification(dose.medName, dose.dosage)
             }
         }
     }

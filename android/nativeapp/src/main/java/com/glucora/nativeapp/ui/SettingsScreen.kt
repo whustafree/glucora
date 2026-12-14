@@ -309,6 +309,7 @@ fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
                 PrimaryButton(t("sign_in")) {
                     scope.launch {
                         val result = AppContainer.auth.signIn(email, password)
+                        if (result.isSuccess) repo.addActivity("login", t("sign_in"), email)
                         Toast.makeText(context, if (result.isSuccess) t("auth_signed_in") else t("auth_error"), Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -316,6 +317,7 @@ fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
                 OutlinedButton(onClick = {
                     scope.launch {
                         val result = AppContainer.auth.register(email, password)
+                        if (result.isSuccess) repo.addActivity("register", t("register"), email)
                         Toast.makeText(context, if (result.isSuccess) t("auth_signed_in") else t("auth_error"), Toast.LENGTH_SHORT).show()
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text(t("register")) }
@@ -333,7 +335,10 @@ fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
             } else {
                 authState.email?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = { AppContainer.auth.signOut() }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = {
+                    scope.launch { repo.addActivity("logout", t("sign_out")) }
+                    AppContainer.auth.signOut()
+                }, modifier = Modifier.fillMaxWidth()) {
                     Text(t("sign_out"))
                 }
             }

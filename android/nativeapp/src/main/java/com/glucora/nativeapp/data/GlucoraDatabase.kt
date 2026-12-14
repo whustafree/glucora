@@ -47,6 +47,15 @@ interface GlucoraDao {
     @Query("SELECT * FROM meal_plan ORDER BY dayIndex ASC, slot ASC")
     fun observeMealPlan(): Flow<List<MealPlanEntity>>
 
+    @Query("SELECT * FROM notification_event ORDER BY timestamp DESC LIMIT 100")
+    fun observeNotificationEvents(): Flow<List<NotificationEventEntity>>
+
+    @Query("SELECT * FROM activity_event ORDER BY timestamp DESC LIMIT 50")
+    fun observeActivityEvents(): Flow<List<ActivityEventEntity>>
+
+    @Query("SELECT * FROM reminder_status")
+    fun observeReminderStatuses(): Flow<List<ReminderStatusEntity>>
+
     // ── One-shot reads (sync + export) ──
     @Query("SELECT * FROM glucose_entries")
     suspend fun allGlucose(): List<GlucoseEntryEntity>
@@ -74,6 +83,12 @@ interface GlucoraDao {
 
     @Query("SELECT * FROM meal_plan ORDER BY dayIndex ASC, slot ASC")
     suspend fun allMealPlan(): List<MealPlanEntity>
+
+    @Query("SELECT * FROM activity_event ORDER BY timestamp DESC")
+    suspend fun allActivityEvents(): List<ActivityEventEntity>
+
+    @Query("SELECT * FROM reminder_status WHERE reminderId = :reminderId")
+    suspend fun reminderStatus(reminderId: String): ReminderStatusEntity?
 
     // ── Writes ──
     @Upsert
@@ -103,6 +118,21 @@ interface GlucoraDao {
     @Upsert
     suspend fun upsertMealPlan(entry: MealPlanEntity)
 
+    @Upsert
+    suspend fun upsertNotificationEvent(event: NotificationEventEntity)
+
+    @Upsert
+    suspend fun upsertActivityEvent(event: ActivityEventEntity)
+
+    @Upsert
+    suspend fun upsertReminderStatus(status: ReminderStatusEntity)
+
+    @Delete
+    suspend fun deleteActivityEvent(event: ActivityEventEntity)
+
+    @Query("UPDATE notification_event SET `read` = 1 WHERE `read` = 0")
+    suspend fun markAllNotificationsRead()
+
     @Delete
     suspend fun deleteGlucose(entry: GlucoseEntryEntity)
 
@@ -129,6 +159,12 @@ interface GlucoraDao {
 
     @Query("DELETE FROM dose_adherence")
     suspend fun clearAdherence()
+
+    @Query("DELETE FROM notification_event")
+    suspend fun clearNotifications()
+
+    @Query("DELETE FROM activity_event")
+    suspend fun clearActivityEvents()
 }
 
 @Database(
@@ -142,8 +178,11 @@ interface GlucoraDao {
         DoseAdherenceEntity::class,
         SyncStateEntity::class,
         MealPlanEntity::class,
+        NotificationEventEntity::class,
+        ActivityEventEntity::class,
+        ReminderStatusEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -159,6 +198,33 @@ abstract class GlucoraDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v4 adds three independent local tables. Purely additive: no existing
+         * table or health row is altered, renamed or dropped.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `notification_event` (" +
+                        "`id` TEXT NOT NULL, `title` TEXT NOT NULL, `body` TEXT NOT NULL, " +
+                        "`timestamp` TEXT NOT NULL, `read` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `activity_event` (" +
+                        "`id` TEXT NOT NULL, `type` TEXT NOT NULL, `label` TEXT NOT NULL, " +
+                        "`detail` TEXT, `timestamp` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `reminder_status` (" +
+                        "`reminderId` TEXT NOT NULL, `lastFiredAt` TEXT, `snoozedUntil` TEXT, " +
+                        "`doneOn` TEXT, `updatedAt` TEXT, " +
+                        "PRIMARY KEY(`reminderId`))"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: GlucoraDatabase? = null
 
@@ -169,7 +235,7 @@ abstract class GlucoraDatabase : RoomDatabase() {
                     GlucoraDatabase::class.java,
                     "glucora.db",
                 )
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }
