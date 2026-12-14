@@ -45,6 +45,8 @@ export interface AppLockController extends AppLockSnapshot {
   lock: () => void;
   /** Try a PIN. Returns true on success. */
   unlock: (pin: string) => boolean;
+  /** Unlock after a successful native biometric prompt. */
+  unlockWithBiometric: () => void;
   /** Milliseconds left in the temporary lockout (0 when none). */
   getCooldownMs: () => number;
 }
@@ -152,6 +154,10 @@ function unlock(pin: string): boolean {
   return false;
 }
 
+function unlockWithBiometric(): void {
+  if (snapshot.enabled) commit({ locked: false, setup: false, attempts: 0, cooldownUntil: 0 });
+}
+
 function getCooldownMs(): number {
   return Math.max(0, snapshot.cooldownUntil - Date.now());
 }
@@ -163,6 +169,7 @@ const actions = {
   cancelSetup,
   lock,
   unlock,
+  unlockWithBiometric,
   getCooldownMs,
 };
 

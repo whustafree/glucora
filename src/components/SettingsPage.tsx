@@ -12,6 +12,7 @@ import { getNotifPreferences, setNotifPreference, setAllNotifPreferences, NOTIF_
 import { DEFAULT_TARGETS, loadTargets, normalizeTargets, saveTargets } from '../utils/glucoseTargets';
 import { useUI } from '../contexts/UIContext';
 import { useAppLock } from '../hooks/useAppLock';
+import { isBiometricAvailable, isBiometricEnabled, setBiometricEnabled } from '../utils/biometric';
 import { drainReports } from '../utils/errorReporting';
 
 type SettingsTab = 'account' | 'security' | 'activity' | 'health';
@@ -139,6 +140,12 @@ export default function SettingsPage() {
  const { user, logout, deleteAccount, changePassword } = useAuth();
  const { theme, setTheme, language, setLanguage, unit, setUnit, t } = useUI();
  const appLock = useAppLock();
+ const [biometricAvailable, setBiometricAvailable] = useState(false);
+ const [biometricEnabled, setBiometricEnabledState] = useState(isBiometricEnabled);
+
+ useEffect(() => {
+  void isBiometricAvailable().then(setBiometricAvailable);
+ }, []);
 
  // ─── Tabs ───
  const [activeTab, setActiveTab] = useState<SettingsTab>('account');
@@ -491,6 +498,20 @@ export default function SettingsPage() {
  ) : (
  <button type="button" onClick={appLock.beginSetup} className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-500">
  Activar bloqueo con PIN
+ </button>
+ )}
+ {biometricAvailable && appLock.enabled && (
+ <button
+ type="button"
+ onClick={() => {
+  const next = !biometricEnabled;
+  setBiometricEnabled(next);
+  setBiometricEnabledState(next);
+ }}
+ aria-pressed={biometricEnabled}
+ className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-emerald-700 text-white hover:bg-emerald-600"
+ >
+ {biometricEnabled ? 'Desactivar biometría' : 'Usar biometría al desbloquear'}
  </button>
  )}
  <button

@@ -22,6 +22,8 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        registerPlugin(BiometricPlugin.class);
+
         // Registered after the Capacitor plugins load, so this callback takes
         // precedence over @capacitor/app's own backButton callback. No JS code
         // in this app listens to that event, so consuming it here is safe.

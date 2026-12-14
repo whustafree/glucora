@@ -122,7 +122,7 @@ firebase deploy --only functions
 
 **Android / nativo**
 - APK **firmado de release** (`versionCode 3`), permisos de notificación y arranque, reprogramación de alarmas y splash/icono adaptativo.
-- Botón **back** nativo con historial WebView y **bloqueo opcional por PIN** (pantalla de privacidad; no sustituye contraseña).
+- Botón **back** nativo con historial WebView y **bloqueo de privacidad opcional con PIN**, más **biometría nativa** (huella/rostro, `BiometricPrompt`) en Android cuando el dispositivo la soporta. El PIN sigue siendo el respaldo y el mecanismo en web; no sustituye contraseña ni cifrado.
 - Service worker FCM alineado a Firebase 13.5 y configuración enviada por `postMessage` (no en la URL).
 
 **Funcionamiento / datos**

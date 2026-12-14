@@ -5,6 +5,7 @@ import useAppLock, {
   PIN_MIN_LENGTH,
   type AppLockController,
 } from '../hooks/useAppLock';
+import { authenticateWithBiometric, isBiometricAvailable, isBiometricEnabled } from '../utils/biometric';
 
 interface AppLockProps {
   /**
@@ -33,6 +34,8 @@ export default function AppLock({ controller }: AppLockProps) {
   const [confirmPin, setConfirmPin] = useState('');
   const [error, setError] = useState('');
   const [, setTick] = useState(0);
+  const [biometricReady, setBiometricReady] = useState(false);
+  const [biometricBusy, setBiometricBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const isSetup = lock.setup && !lock.locked;
@@ -50,6 +53,16 @@ export default function AppLock({ controller }: AppLockProps) {
     const timer = setInterval(() => setTick(value => value + 1), 1000);
     return () => clearInterval(timer);
   }, [lock.cooldownUntil]);
+
+  useEffect(() => {
+    let active = true;
+    if (lock.locked && isBiometricEnabled()) {
+      void isBiometricAvailable().then(ok => { if (active) setBiometricReady(ok); });
+    } else {
+      setBiometricReady(false);
+    }
+    return () => { active = false; };
+  }, [lock.locked]);
 
   if (!lock.locked && !lock.setup) return null;
 
@@ -80,6 +93,18 @@ export default function AppLock({ controller }: AppLockProps) {
         ? `PIN incorrecto. Bloqueado ${remaining}s.`
         : 'PIN incorrecto. Inténtalo de nuevo.');
       setPin('');
+    }
+  };
+
+  const handleBiometric = async () => {
+    setError('');
+    setBiometricBusy(true);
+    try {
+      const ok = await authenticateWithBiometric();
+      if (ok) lock.unlockWithBiometric();
+      else setError('No se pudo verificar la biometría. Usa tu PIN.');
+    } finally {
+      setBiometricBusy(false);
     }
   };
 
@@ -181,6 +206,18 @@ export default function AppLock({ controller }: AppLockProps) {
             {isSetup ? 'Guardar PIN' : cooldown > 0 ? `Espera ${cooldown}s` : 'Desbloquear'}
           </button>
         </div>
+
+        {!isSetup && biometricReady && (
+          <button
+            type="button"
+            onClick={handleBiometric}
+            disabled={biometricBusy || cooldown > 0}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600/20 py-3 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-600/30 disabled:opacity-50"
+          >
+            <ShieldCheck className="h-4 w-4" />
+            {biometricBusy ? 'Verificando…' : 'Desbloquear con huella/rostro'}
+          </button>
+        )}
 
         {!isSetup && (
           <button
