@@ -134,6 +134,17 @@ firebase deploy --only functions
 - Zona horaria del perfil para recordatorios y replay de escrituras offline con *last-write-wins*.
 - Reportes de error anonimizados, exportables desde *Configuración → Cuenta*; nunca salen del dispositivo.
 
+## 🤖 App nativa (Kotlin/Compose)
+
+Además del APK WebView (`com.glucora.app`), el repo incluye el módulo **`:nativeapp`** (`android/nativeapp`), una app Android nativa real con `applicationId com.glucora.native`:
+
+- Menú inferior y pantallas Dashboard, Glucosa, Medicamentos, Comidas y Ajustes con Material 3.
+- **Room** como fuente local (`glucora.db`) y **Firebase Auth/Firestore** con los mismos documentos `users/{uid}/{colección}/all` que la web (sincronización last-write-wins).
+- Alarmas nativas con `AlarmManager`, boot receiver, notificación de dosis, y export/import JSON con las **mismas claves** que la PWA (migración sin perder datos).
+- Se instala **junto** al APK WebView (paquetes distintos). Firebase se inicializa desde `BuildConfig.FIREBASE_*` (no se necesita `google-services.json`).
+
+> ⚠️ Para que **sign-in funcione en la app nativa** hay que registrar la app Android `com.glucora.native` en Firebase Console con el SHA-1 del keystore de release. Las variables `VITE_FIREBASE_*` del repo corresponden a la app web; sin ese registro, Auth puede fallar en runtime (la compilación no se ve afectada).
+
 ## 🧪 Calidad
 
 - **82 tests unitarios** (Vitest) y **7 tests E2E** (Playwright).
