@@ -67,7 +67,9 @@ function syncFoodLogChange(
       if (!saved) enqueueChange(action, entry);
     })
     .catch(() => {
-      // Nunca propagar un fallo de red: la escritura local ya se realizó.
+      // Un rechazo inesperado también debe encolarse: la escritura local ya
+      // se realizó y no queremos perder el cambio al reconectar.
+      enqueueChange(action, entry);
     });
 }
 
