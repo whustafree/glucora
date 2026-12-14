@@ -7,11 +7,13 @@
       (function () {
         try {
           var theme = localStorage.getItem('diabetes-app-theme');
-          if (theme !== 'light' && theme !== 'dark') {
+          if (theme !== 'light' && theme !== 'dark' && theme !== 'contrast') {
             theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
           }
           document.documentElement.classList.toggle('dark', theme === 'dark');
-          document.documentElement.style.colorScheme = theme;
+          document.documentElement.classList.toggle('contrast', theme === 'contrast');
+          document.documentElement.setAttribute('data-theme', theme);
+          document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark';
           var lang = localStorage.getItem('diabetes-app-language');
           if (lang === 'es' || lang === 'en') document.documentElement.lang = lang;
         } catch (e) {

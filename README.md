@@ -119,11 +119,15 @@ firebase deploy --only functions
 - **Adherencia** de medicamentos: marcar cada toma como *tomada* u *omitida*.
 - Banner global de **sin conexión**, pista de **modo demo** en el primer uso y fotos opcionales de comidas (cámara en Android, archivo en web).
 - Accesibilidad: `aria-label`, foco visible y roles semánticos.
+- **Rediseño visual**: hero de glucosa con anillo de estado y tendencia, banda de objetivo en la gráfica, *timeline* unificada del día, correlación comida→glucosa al pasar el cursor y **heatmap** de 12 semanas.
+- **Navegación inferior** en móvil, **toasts**, onboarding de 3 tarjetas ilustradas, **modo alto contraste** y respeto a `prefers-reduced-motion`.
+- **Vista previa del PDF** antes de descargarlo.
 
 **Android / nativo**
 - APK **firmado de release** (`versionCode 3`), permisos de notificación y arranque, reprogramación de alarmas y splash/icono adaptativo.
 - Botón **back** nativo con historial WebView y **bloqueo de privacidad opcional con PIN**, más **biometría nativa** (huella/rostro, `BiometricPrompt`) en Android cuando el dispositivo la soporta. El PIN sigue siendo el respaldo y el mecanismo en web; no sustituye contraseña ni cifrado.
 - Service worker FCM alineado a Firebase 13.5 y configuración enviada por `postMessage` (no en la URL).
+- **Widget de inicio** con última glucosa y próxima dosis, **notificación persistente** con acción *Tomada*, feedback **háptico** y selector de hora nativo del dispositivo; layout adaptado a tablet/landscape.
 
 **Funcionamiento / datos**
 - Borrado de cuenta que elimina **todas** las subcolecciones antes de borrar el usuario de Auth.

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import type { GlucoseEntry } from '../types';
 import { diabetesTypeLabels, reminderTypeLabels, reminderTypeIcons } from '../types';
-import { loadEntries, getDailyStats, saveEntries, getGlucoseStatus } from '../utils/helpers';
+import { loadEntries, getDailyStats, saveEntries } from '../utils/helpers';
 import { bmiCategoryLabels, riskLevelLabels } from '../utils/health';
 import { useAppData } from '../hooks/useAppData';
 import StatsCard from './StatsCard';
@@ -14,10 +14,15 @@ import { History, LayoutDashboard, Activity, Cloud, CloudOff, RefreshCw, UserPlu
 import { useAuth } from '../contexts/AuthContext';
 import { saveGlucoseToCloud, loadGlucoseFromCloud, mergeGlucose } from '../utils/glucoseSync';
 import { calculateHealthScore, getWeeklyTrend } from '../utils/healthScore';
-import { classifyGlucose, loadTargets, type GlucoseStatus } from '../utils/glucoseTargets';
-import { TrendingUp, TrendingDown, Minus, BarChart3, Droplets } from 'lucide-react';
+import { loadTargets } from '../utils/glucoseTargets';
+import { TrendingUp, TrendingDown, Minus, BarChart3 } from 'lucide-react';
 import { useUI } from '../contexts/UIContext';
 import { formatGlucose, formatGlucoseRange } from '../utils/glucoseUnits';
+import EmptyState from './EmptyState';
+import { useVisualText } from './visual/useVisualText';
+import GlucoseHero, { type GlucoseTrend } from './visual/GlucoseHero';
+import DayTimeline from './visual/DayTimeline';
+import AdherenceHeatmap from './visual/AdherenceHeatmap';
 
 type DashboardSection = 'dashboard' | 'profile' | 'meals' | 'diet' | 'medications' | 'reminders' | 'settings';
 
@@ -25,25 +30,16 @@ interface DashboardProps {
  onNavigate?: (section: DashboardSection) => void;
 }
 
-const glucoseTone: Record<GlucoseStatus, {
- bar: string; bg: string; text: string; dot: string; ping: string;
- label: string; emoji: string; pulse: boolean;
-}> = {
- 'critical-low': { bar: 'bg-blue-700', bg: 'bg-blue-600', text: 'text-blue-400', dot: 'bg-blue-500', ping: 'bg-blue-400', label: 'Muy bajo', emoji: '⚠️', pulse: true },
- 'low': { bar: 'bg-blue-500', bg: 'bg-blue-500', text: 'text-blue-400', dot: 'bg-blue-500', ping: 'bg-blue-400', label: 'Bajo', emoji: '↓', pulse: true },
- 'in-range': { bar: 'bg-green-500', bg: 'bg-green-500', text: 'text-green-500', dot: 'bg-green-500', ping: 'bg-green-400', label: 'En objetivo', emoji: '✓', pulse: false },
- 'high': { bar: 'bg-orange-500', bg: 'bg-orange-500', text: 'text-orange-500', dot: 'bg-orange-500', ping: 'bg-orange-400', label: 'Alto', emoji: '↑', pulse: true },
- 'very-high': { bar: 'bg-red-600', bg: 'bg-red-600', text: 'text-red-500', dot: 'bg-red-500', ping: 'bg-red-400', label: 'Muy alto', emoji: '⚠️', pulse: true },
- 'unknown': { bar: 'bg-gray-500', bg: 'bg-gray-600', text: 'text-gray-400', dot: 'bg-gray-500', ping: 'bg-gray-400', label: 'Sin dato', emoji: '—', pulse: false },
-};
-
 export default function Dashboard({ onNavigate }: DashboardProps) {
  const { t, unit } = useUI();
+ const vt = useVisualText();
  const { user, firebaseReady } = useAuth();
  const { profile, assessment, medications, reminders, greeting, GreetingIcon, upcomingMeds, todayReminders } = useAppData();
 
  const [entries, setEntries] = useState<GlucoseEntry[]>(() => loadEntries());
  const [activeTab, setActiveTab] = useState<'dashboard' | 'history'>('dashboard');
+ // Shared with the chart/timeline for food → glucose correlation.
+ const [hoveredReadingDate, setHoveredReadingDate] = useState<string | null>(null);
   const [cloudStatus, setCloudStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   useEffect(() => {
@@ -109,10 +105,14 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
  const handleEntryAdded = (updatedEntries: GlucoseEntry[]) => {
  setEntries(updatedEntries);
+ setLiveGlucose(updatedEntries[0]?.value ?? null);
+ setLastUpdate(Date.now());
+ setCountdown(300);
  };
 
  const handleEntryDeleted = (updatedEntries: GlucoseEntry[]) => {
  setEntries(updatedEntries);
+ setLiveGlucose(updatedEntries[0]?.value ?? null);
  };
 
  // ─── REAL-TIME GLUCOSE WIDGET ───
@@ -150,11 +150,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  });
  }, 1000);
  return () => clearInterval(interval);
- }, []);  const formatCountdown = (s: number) => {
-    const m = Math.floor(s / 60);
-    const sec = s % 60;
-    return `${m}:${sec.toString().padStart(2, '0')}`;
-  };
+ }, []);
 
   // ─── Vibration API for critical glucose ───
   useEffect(() => {
@@ -165,15 +161,22 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     }
   }, [liveGlucose]);
 
-  const liveStatus = liveGlucose !== null ? getGlucoseStatus(liveGlucose) : null;
   const targets = useMemo(() => loadTargets(), []);
-  const glucoseState = liveGlucose !== null ? classifyGlucose(liveGlucose, targets, 'fasting') : 'unknown';
-  const tone = glucoseTone[glucoseState];
+  // Trend arrow compares the latest reading with the previous one.
+  const { glucoseTrend, trendDelta } = useMemo<{ glucoseTrend: GlucoseTrend; trendDelta: number }>(() => {
+    if (entries.length < 2) return { glucoseTrend: 'flat', trendDelta: 0 };
+    const delta = entries[0].value - entries[1].value;
+    return {
+      glucoseTrend: delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat',
+      trendDelta: delta,
+    };
+  }, [entries]);
 
   // ─── Pull-to-refresh handler ───
   const handleRefresh = async () => {
     const fresh = loadEntries();
     setEntries(fresh);
+    setLiveGlucose(fresh[0]?.value ?? null);
     if (user && firebaseReady) {
       try {
         const cloudData = await loadGlucoseFromCloud(user.uid);
@@ -186,10 +189,19 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     }
   };
 
+  // CTA used by empty states and the day timeline: jump to the quick-add form.
+  const scrollToQuickAdd = () => {
+    const target = document.getElementById('glucose-quick-add');
+    if (!target) return;
+    const reduced = typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+  };
+
   // ─── Skeleton Loading ───
   if (isInitialLoading && entries.length === 0) {
     return (
-      <div className="max-w-5xl mx-auto space-y-6 animate-[fadeIn_0.3s_ease-out]">
+      <div className="max-w-5xl mx-auto space-y-6 animate-[fadeIn_0.3s_ease-out] motion-reduce:!animate-none">
         <SkeletonLoader variant="chart" />
         <SkeletonLoader variant="card" count={4} />
         <div className="grid sm:grid-cols-2 gap-4">
@@ -204,71 +216,36 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   return (
     <PullToRefresh onRefresh={handleRefresh}>
     <div className="max-w-5xl mx-auto space-y-6">
- {/* ─── REAL-TIME GLUCOSE WIDGET ─── */}
-  {entries.length > 0 && liveGlucose !== null && liveStatus && (
-  <div className="card-enter bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-700 overflow-hidden relative">
-  <div className={`absolute top-0 left-0 right-0 h-1 ${tone.bar}`} />
+ {/* ─── "HOY" GLUCOSE HERO ─── */}
+  {entries.length > 0 && liveGlucose !== null && (
+  <GlucoseHero
+    value={liveGlucose}
+    unit={unit}
+    targets={targets}
+    trend={glucoseTrend}
+    trendDelta={trendDelta}
+    updatedAt={lastUpdate}
+    countdown={countdown}
+    onAdjustTargets={() => onNavigate?.('settings')}
+  />
+  )}
 
-  <div className="flex items-center justify-between">
-  <div className="flex items-center gap-4">
-  <div className={`relative ${tone.pulse ? 'pulse-glow' : ''}`}>
-  <div className={`w-14 h-14 rounded-2xl flex items-center justify-center bg-opacity-20 ${tone.bg}`}>
-  <Droplets className={`w-7 h-7 ${tone.text} ${tone.pulse ? 'animate-pulse' : ''}`} />
-  </div>
-  </div>
-
-  <div>
-  <div className="flex items-center gap-2">
-  <span className="relative flex h-2.5 w-2.5">
-  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${tone.ping}`} />
-  <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${tone.dot}`} />
-  </span>
-  <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
-  {t('dashboard.liveGlucose')}
-  </span>
-  </div>
-  <div className="flex items-baseline gap-2 mt-1">
-  <span className={`text-3xl font-extrabold count-up ${tone.text}`}>{formatGlucose(liveGlucose, unit, false)}</span>
-  <span className="text-sm font-medium text-gray-400">{unit}</span>
-  <span className={`text-xs font-semibold ml-1 ${tone.text}`}>
-  {tone.emoji} {tone.label}
-  </span>
-  </div>
-  <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-  <span className="text-[11px] text-gray-400">
-  {t('common.goal')}: {formatGlucoseRange(targets.fastingMin, targets.fastingMax, unit)}
-  </span>
-  <button
-  type="button"
-  onClick={() => onNavigate?.('settings')}
-  className="text-[11px] font-semibold text-blue-400 hover:text-blue-300 underline underline-offset-2"
-  >
-  {t('common.adjustTargets')}
-  </button>
-  </div>
-  </div>
-  </div>
-
- <div className="text-right flex-shrink-0">
- <div className="flex items-center gap-2">
- <svg className={`w-4 h-4 ${countdown < 60 ? 'text-orange-400 animate-spin' : 'text-gray-300 text-gray-600'}`} style={{ animationDuration: countdown < 60 ? '2s' : '3s' }} viewBox="0 0 24 24"fill="none"stroke="currentColor"strokeWidth="2">
- <circle cx="12"cy="12"r="10"/>
- <path d="M12 6v6l4 2"/>
- </svg>
- <span className={`text-xs font-mono font-bold ${countdown < 60 ? 'text-orange-400' : 'text-gray-400 text-gray-500'}`}>
- {formatCountdown(countdown)}
- </span>
- </div>
- <p className="text-[10px] text-gray-400 text-gray-400 mt-0.5">
- Actualizado {new Date(lastUpdate).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
- </p>
- </div>
- </div>
- </div>
+ {/* Rich empty state when there is no glucose data yet */}
+ {entries.length === 0 && liveGlucose === null && (
+ <EmptyState
+   icon={Activity}
+   title={t('glucose.noReadings')}
+   description={t('glucose.noReadingsDesc')}
+   emoji="🩸"
+   primaryCta={{
+     label: vt('Registrar mi primera medición', 'Log my first reading'),
+     onClick: scrollToQuickAdd,
+   }}
+ />
  )}
 
  {/* ─── PERSONALIZED HEADER ─── */}
- <div className="card-enter bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 rounded-3xl p-6 sm:p-8 text-white shadow-xl shadow-blue-900/50">
+ <div className="card-enter motion-reduce:!animate-none bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 rounded-3xl p-6 sm:p-8 text-white shadow-xl shadow-blue-900/50">
  <div className="flex items-start justify-between">
  <div className="flex-1 min-w-0">
  <div className="flex items-center gap-2 mb-1">
@@ -288,7 +265,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  {/* Cloud sync status */}
  {cloudStatus !== 'idle' && (
  <div className="flex items-center gap-1.5 bg-white/5 backdrop-blur-sm rounded-xl px-3 py-1.5">
- {cloudStatus === 'syncing' && <RefreshCw className="w-3 h-3 text-blue-200 animate-spin"/>}
+ {cloudStatus === 'syncing' && <RefreshCw className="w-3 h-3 text-blue-200 animate-spin motion-reduce:animate-none"/>}
  {cloudStatus === 'synced' && <Cloud className="w-3 h-3 text-green-300"/>}
  {cloudStatus === 'offline' && <CloudOff className="w-3 h-3 text-gray-300"/>}
  <span className="text-[10px] font-medium text-white/80">
@@ -300,7 +277,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  {!profile && (
  <button
  onClick={() => onNavigate?.('profile')}
- className="flex items-center gap-1.5 bg-white/5 backdrop-blur-sm hover:bg-white/25 rounded-xl px-4 py-2 text-xs font-semibold transition-all active:scale-95"
+ className="flex items-center gap-1.5 bg-white/5 backdrop-blur-sm hover:bg-white/25 rounded-xl px-4 py-2 text-xs font-semibold transition-all motion-reduce:transition-none active:scale-95"
  >
  <UserPlus className="w-4 h-4"/>
  {t('dashboard.createProfile')}
@@ -311,7 +288,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
  {/* Quick stats row */}
  {assessment && (
- <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 card-enter">
+ <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 card-enter motion-reduce:!animate-none">
  <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3">
  <p className="text-[10px] font-semibold text-blue-200 uppercase tracking-wider">IMC</p>
  <p className="text-lg font-bold mt-0.5">{assessment.bmi}</p>
@@ -340,17 +317,17 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
  {/* ─── HEALTH SCORE CARD ─── */}
  {entries.length > 0 && (
- <div className="card-enter"><HealthScoreCard score={healthScore} trend={weekTrend} /></div>
+ <div className="card-enter motion-reduce:!animate-none"><HealthScoreCard score={healthScore} trend={weekTrend} /></div>
  )}
 
  {/* ─── MONTHLY COMPARISON ─── */}
  {entries.length > 0 && (
- <div className="card-enter"><MonthlyComparisonCard entries={entries} /></div>
+ <div className="card-enter motion-reduce:!animate-none"><MonthlyComparisonCard entries={entries} /></div>
  )}
 
  {/* ─── NO PROFILE ─── */}
  {!profile && (
- <div className="card-enter bg-gradient-to-r from-blue-50 to-indigo-50 from-blue-900/20 to-indigo-900/20 rounded-2xl p-6 border border-blue-100 border-blue-800/50 text-center">
+ <div className="card-enter motion-reduce:!animate-none bg-gradient-to-r from-blue-50 to-indigo-50 from-blue-900/20 to-indigo-900/20 rounded-2xl p-6 border border-blue-100 border-blue-800/50 text-center">
  <Sparkles className="w-10 h-10 text-blue-400 mx-auto mb-3"/>
  <h2 className="text-lg font-bold text-white mb-2">
  {t('dashboard.personalize')}
@@ -360,7 +337,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  </p>
  <button
  onClick={() => onNavigate?.('profile')}
- className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold hover:from-blue-700 hover:to-indigo-700 shadow-lg shadow-blue-900/50 transition-all active:scale-95"
+ className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold hover:from-blue-700 hover:to-indigo-700 shadow-lg shadow-blue-900/50 transition-all motion-reduce:transition-none active:scale-95"
  >
  <UserPlus className="w-5 h-5"/>
  {t('dashboard.createProfileNow')}
@@ -372,30 +349,31 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  {/* ─── TODAY'S OVERVIEW ─── */}
  <div className="grid sm:grid-cols-2 gap-4">
  {/* Upcoming Medications */}
- <div className="card-enter card-hover bg-gray-800 rounded-2xl p-5 shadow-sm border border-gray-700">
+ <div className="card-enter motion-reduce:!animate-none card-hover bg-gray-800 rounded-2xl p-5 shadow-sm border border-gray-700">
  <div className="flex items-center justify-between mb-3">
  <h3 className="text-sm font-bold text-white flex items-center gap-2">
  <Pill className="w-4 h-4 text-emerald-500"/>
  {t('dashboard.upcomingDoses')}
  </h3>
  {medications.length > 0 && (
- <button onClick={() => onNavigate?.('medications')} className="text-[10px] font-semibold text-emerald-400 hover:text-emerald-600 transition-colors">
+ <button onClick={() => onNavigate?.('medications')} className="text-[10px] font-semibold text-emerald-400 hover:text-emerald-600 transition-colors motion-reduce:transition-none">
  {t('common.viewAll')}
  </button>
  )}
  </div>
 
  {medications.length === 0 ? (
- <div className="text-center py-4">
- <Pill className="w-8 h-8 text-gray-300 text-gray-400 mx-auto mb-2"/>
- <p className="text-xs text-gray-400 text-gray-500">{t('meds.empty')}</p>
- <button
- onClick={() => onNavigate?.('medications')}
- className="text-xs text-emerald-400 font-semibold hover:underline mt-1 inline-block"
- >
- {t('dashboard.addMedications')}
- </button>
- </div>
+ <EmptyState
+   icon={Pill}
+   title={t('meds.empty')}
+   description={vt('Agrega tus medicamentos para ver las próximas dosis aquí.', 'Add your medications to see upcoming doses here.')}
+   className="!p-5"
+   primaryCta={{
+     label: t('dashboard.addMedications'),
+     icon: Pill,
+     onClick: () => onNavigate?.('medications'),
+   }}
+ />
  ) : upcomingMeds.length === 0 ? (
  <div className="flex items-center gap-3 py-3">
  <div className="w-8 h-8 rounded-full bg-green-100 bg-green-900/40 flex items-center justify-center">
@@ -409,7 +387,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  ) : (
  <div className="space-y-2">
  {upcomingMeds.map(({ med, hours, minutes, isDue, nextTime }) => (
- <div key={med.id} className={`flex items-center gap-3 p-2.5 rounded-xl transition-all ${
+ <div key={med.id} className={`flex items-center gap-3 p-2.5 rounded-xl transition-all motion-reduce:transition-none ${
  isDue
  ? 'bg-red-900/20 border border-red-700 border-red-800'
  : 'bg-gray-50 bg-gray-700/50'
@@ -446,30 +424,30 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  </div>
 
  {/* Today's Reminders */}
- <div className="card-enter card-hover bg-gray-800 rounded-2xl p-5 shadow-sm border border-gray-700">
+ <div className="card-enter motion-reduce:!animate-none card-hover bg-gray-800 rounded-2xl p-5 shadow-sm border border-gray-700">
  <div className="flex items-center justify-between mb-3">
  <h3 className="text-sm font-bold text-white flex items-center gap-2">
  <Bell className="w-4 h-4 text-purple-500"/>
  {t('dashboard.todayReminders')}
  </h3>
  {reminders.length > 0 && (
- <button onClick={() => onNavigate?.('reminders')} className="text-[10px] font-semibold text-purple-400 hover:text-purple-600 transition-colors">
+ <button onClick={() => onNavigate?.('reminders')} className="text-[10px] font-semibold text-purple-400 hover:text-purple-600 transition-colors motion-reduce:transition-none">
  {t('common.viewAll')}
  </button>
  )}
  </div>
 
  {todayReminders.length === 0 ? (
- <div className="text-center py-4">
- <Bell className="w-8 h-8 text-gray-300 text-gray-400 mx-auto mb-2"/>
- <p className="text-xs text-gray-400 text-gray-500">{t('dashboard.noRemindersToday')}</p>
- <button
- onClick={() => onNavigate?.('reminders')}
- className="text-xs text-purple-400 font-semibold hover:underline mt-1 inline-block"
- >
- {t('dashboard.createReminders')}
- </button>
- </div>
+ <EmptyState
+   icon={Bell}
+   title={t('dashboard.noRemindersToday')}
+   className="!p-5"
+   primaryCta={{
+     label: t('dashboard.createReminders'),
+     icon: Bell,
+     onClick: () => onNavigate?.('reminders'),
+   }}
+ />
  ) : (
  <div className="space-y-2">
  {todayReminders.slice(0, 4).map(reminder => {
@@ -503,7 +481,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  {todayReminders.length > 4 && (
  <button
  onClick={() => onNavigate?.('reminders')}
- className="w-full text-center text-[10px] font-semibold text-purple-400 hover:text-purple-600 py-1 transition-colors"
+ className="w-full text-center text-[10px] font-semibold text-purple-400 hover:text-purple-600 py-1 transition-colors motion-reduce:transition-none"
  >
  +{todayReminders.length - 4} {t('dashboard.moreReminders')}
  </button>
@@ -514,7 +492,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  </div>
 
  {/* ─── GLUCOSE SECTION ─── */}
- <div className="card-enter bg-gray-800 rounded-2xl p-5 sm:p-6 shadow-sm border border-gray-700">
+ <div className="card-enter motion-reduce:!animate-none bg-gray-800 rounded-2xl p-5 sm:p-6 shadow-sm border border-gray-700">
  <div className="flex items-center justify-between mb-4">
  <h3 className="text-base font-bold text-white flex items-center gap-2">
  <Activity className="w-5 h-5 text-blue-500"/>
@@ -532,7 +510,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  <StatsCard stats={stats} lastValue={lastValue} />
 
  {/* Quick Add */}
- <div className="mt-4">
+ <div id="glucose-quick-add" className="mt-4 scroll-mt-6">
  <GlucoseForm onEntryAdded={handleEntryAdded} />
  </div>
 
@@ -547,7 +525,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  <button
  key={tab.id}
  onClick={() => setActiveTab(tab.id)}
- className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-all duration-200 ${
+ className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-all motion-reduce:transition-none duration-200 motion-reduce:transition-none ${
  activeTab === tab.id
  ? 'bg-gray-800 text-blue-400 shadow-sm'
  : 'text-gray-400 text-gray-400 hover:text-gray-400 hover:text-gray-300'
@@ -563,7 +541,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  {/* Content */}
  {activeTab === 'dashboard' ? (
  <div className="mt-4">
- <GlucoseChart entries={entries} />
+ <GlucoseChart entries={entries} onHoverReading={setHoveredReadingDate} />
  </div>
  ) : (
  <div className="mt-4">
@@ -571,14 +549,26 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  <History className="w-4 h-4 text-blue-500"/>
  {t('dashboard.historyTitle')}
  </h4>
- <GlucoseLog entries={entries} onEntryDeleted={handleEntryDeleted} />
+ <GlucoseLog entries={entries} onEntryDeleted={handleEntryDeleted} onAddReading={scrollToQuickAdd} />
  </div>
  )}
  </div>
 
+ {/* ─── UNIFIED DAY TIMELINE ─── */}
+ <DayTimeline
+   entries={entries}
+   medications={medications}
+   reminders={reminders}
+   hoveredReadingDate={hoveredReadingDate}
+   onLogReading={scrollToQuickAdd}
+ />
+
+ {/* ─── ADHERENCE / CONSISTENCY HEATMAP ─── */}
+ <AdherenceHeatmap entries={entries} />
+
  {/* ─── HEALTH TARGETS SUMMARY ─── */}
  {assessment && profile && (
- <div className="card-enter card-hover bg-gray-800 rounded-2xl p-5 shadow-sm border border-gray-700">
+ <div className="card-enter motion-reduce:!animate-none card-hover bg-gray-800 rounded-2xl p-5 shadow-sm border border-gray-700">
  <div className="flex items-center justify-between mb-3">
  <h3 className="text-sm font-bold text-white flex items-center gap-2">
  <Target className="w-4 h-4 text-green-500"/>
@@ -586,7 +576,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
  </h3>
  <button
  onClick={() => onNavigate?.('profile')}
- className="text-[10px] font-semibold text-blue-400 hover:text-blue-400 transition-colors"
+ className="text-[10px] font-semibold text-blue-400 hover:text-blue-400 transition-colors motion-reduce:transition-none"
  >
  {t('dashboard.viewFullProfile')}
  </button>
@@ -822,7 +812,7 @@ function HealthScoreCard({ score, trend }: {
  />
  <circle cx="45"cy="45"r="36"fill="none"strokeWidth="6"strokeLinecap="round"
  stroke="currentColor"
- className={`${score.color} drop-shadow-sm transition-all duration-1000`}
+ className={`${score.color} drop-shadow-sm transition-all motion-reduce:transition-none duration-1000 motion-reduce:transition-none`}
  strokeDasharray={circumference}
  strokeDashoffset={offset}
  style={{ transition: 'stroke-dashoffset 1s ease-out' }}
@@ -854,7 +844,7 @@ function HealthScoreCard({ score, trend }: {
  return (
  <div key={day.date} className="flex-1 flex flex-col items-center gap-0.5">
  <div
- className={`w-full rounded-sm transition-all duration-300 ${
+ className={`w-full rounded-sm transition-all motion-reduce:transition-none duration-300 ${
  isToday ? 'bg-blue-500' : 'bg-blue-300 bg-blue-600/60'
  }`}
  style={{ height: `${height}%` }}

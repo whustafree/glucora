@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static preview shown in the widget picker; RemoteViews cannot inflate the
+     real layout for a preview, so we approximate it with vector shapes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="110dp"
+    android:viewportWidth="180"
+    android:viewportHeight="110">
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M0,0h180v110h-180z" />
+    <path
+        android:fillColor="#5EEAD4"
+        android:pathData="M16,16h64v8h-64z" />
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M16,36h100v5h-100z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M16,48h80v12h-80z" />
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M16,72h100v5h-100z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M16,84h120v8h-120z" />
+</vector>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NW-5: layout metrics for the Capacitor WebView.
+
+  Android picks values/dimens.xml by default, values-sw600dp/dimens.xml on
+  tablets and values-land/dimens.xml in landscape. NativeUiPlugin.getLayoutDimens()
+  converts the winning values to CSS px and src/utils/nativeUi.ts injects them
+  as CSS custom properties (glucora-content-padding, glucora-card-gap,
+  glucora-max-content-width) on the document root.
+
+  CSS the parent (src/index.css / components) SHOULD ADD - this file does not
+  edit CSS. The defaults below are only a graceful fallback for web. The exact
+  CSS snippet (root custom properties plus .glucora-page / .glucora-card-list
+  rules using var()) is documented at the top of src/utils/nativeUi.ts.
+
+  NOTE: CSS custom properties use two leading dashes before each name; they
+  are written here without them because XML comments cannot contain a double
+  dash. See src/utils/nativeUi.ts for the verbatim CSS and the variable names
+  that applyNativeLayoutVariables() sets at runtime: glucora-content-padding,
+  glucora-card-gap and glucora-max-content-width.
+
+  Call applyNativeLayoutVariables() once on native startup (e.g. from App.tsx)
+  to override the fallbacks with the device-specific values.
+-->
+<resources>
+    <dimen name="glucora_content_padding">16dp</dimen>
+    <dimen name="glucora_card_gap">12dp</dimen>
+    <dimen name="glucora_max_content_width">640dp</dimen>
+</resources>

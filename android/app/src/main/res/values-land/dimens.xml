@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Landscape: tighter padding, wider content column. Android selects these
+  values instead of the defaults and NativeUiPlugin.getLayoutDimens() publishes
+  them to the WebView as CSS custom properties glucora-content-padding,
+  glucora-card-gap and glucora-max-content-width. Parent CSS should use var()
+  (see values/dimens.xml; two leading dashes are omitted in XML comments).
+-->
+<resources>
+    <dimen name="glucora_content_padding">20dp</dimen>
+    <dimen name="glucora_card_gap">12dp</dimen>
+    <dimen name="glucora_max_content_width">1000dp</dimen>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Tablet (smallest width >= 600dp). Consumed by NativeUiPlugin.getLayoutDimens()
+  and published to the WebView as CSS custom properties glucora-content-padding,
+  glucora-card-gap and glucora-max-content-width. Parent CSS should read them
+  with var(); see values/dimens.xml for the full snippet (two leading dashes
+  are omitted inside XML comments on purpose).
+-->
+<resources>
+    <dimen name="glucora_content_padding">32dp</dimen>
+    <dimen name="glucora_card_gap">20dp</dimen>
+    <dimen name="glucora_max_content_width">840dp</dimen>
+</resources>

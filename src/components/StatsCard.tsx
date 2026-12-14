@@ -56,7 +56,7 @@ export default function StatsCard({ stats, lastValue }: StatsCardProps) {
   return (
   <div
   key={card.label}
-  className={`${card.bg} rounded-2xl p-5 shadow-sm border border-gray-700 hover:shadow-md transition-all duration-200 hover:-translate-y-0.5`}
+  className={`${card.bg} rounded-2xl p-5 shadow-sm border border-gray-700 hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0`}
   >
   <div className="flex items-start justify-between mb-3">
   <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">

@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Pill, PlusCircle, Trash2, Save, Clock, Bell, BellOff, Activity, Timer, AlertTriangle, ChevronDown, ChevronUp, Cloud, CloudOff, RefreshCw, Check, X } from 'lucide-react';
 import PullToRefresh from './PullToRefresh';
+import EmptyState from './EmptyState';
 import type { Medication } from '../types';
 import { getNextDoseTime, formatDoseTime, getTimeUntilNextDose, getUpcomingDoses } from '../types';
 import { generateId } from '../utils/helpers';
+import { dismissDoseNotification, hapticSuccess, pickNativeTime } from '../utils/nativeUi';
 import { alarmsHandledByOS, requestMedicationAlarmPermission, scheduleMedicationAlarms } from '../utils/medicationAlarms';
 import { useAuth } from '../contexts/AuthContext';
 import { useUI } from '../contexts/UIContext';
@@ -363,6 +365,8 @@ export default function Medications() {
 
  const handleDoseStatus = (dose: UpcomingDose, status: 'taken' | 'skipped') => {
  setAdherence(status === 'taken' ? markTaken(dose.medId, dose.dose) : markSkipped(dose.medId, dose.dose));
+ void (status === 'taken' ? hapticSuccess() : Promise.resolve());
+ void dismissDoseNotification();
  };
 
  return (
@@ -403,7 +407,7 @@ export default function Medications() {
  {medications.filter(m => m.enabled).length > 0 && (
  <div className={`rounded-2xl p-5 transition-all duration-300 ${
  dueCount > 0
- ? 'bg-red-900/30 border-2 border-red-300 border-red-700 animate-pulse'
+ ? 'bg-red-900/30 border-2 border-red-300 border-red-700 animate-pulse motion-reduce:animate-none'
  : 'bg-emerald-900/30 border border-emerald-700 border-emerald-800'
  }`}>
  <div className="flex items-center gap-3">
@@ -673,6 +677,17 @@ export default function Medications() {
  onChange={e => setNewStartTime(e.target.value)}
  className="w-full px-4 py-3 rounded-xl border border-gray-700 border-gray-600 bg-gray-700 text-white focus:bg-gray-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500 outline-none transition-all"
  />
+ <button
+ type="button"
+ onClick={async () => {
+  const [hour, minute] = newStartTime.split(':').map(Number);
+  const picked = await pickNativeTime({ hour: hour || 8, minute: minute || 0, is24Hour: true });
+  if (picked) setNewStartTime(picked);
+ }}
+ className="mt-2 text-xs font-semibold text-blue-400 hover:text-blue-300"
+ >
+ Elegir con reloj del dispositivo
+ </button>
  <p className="text-[10px] text-gray-400 text-gray-400 mt-1">
  Las siguientes dosis se calcularán automáticamente cada {newFrequency} horas
  </p>
@@ -705,11 +720,16 @@ export default function Medications() {
  {/* Medication List */}
      <div className="space-y-3">
       {medications.length === 0 ? (
- <div className="text-center py-12">
- <Pill className="w-14 h-14 text-gray-300 text-gray-400 mx-auto mb-3"/>
- <p className="text-gray-400 text-gray-400 font-medium">{t('meds.empty')}</p>
- <p className="text-xs text-gray-300 text-gray-400 mt-1">{t('meds.emptyDesc')}</p>
- </div>
+ <EmptyState
+ icon={Pill}
+ title={t('meds.empty')}
+ description={t('meds.emptyDesc')}
+ primaryCta={{
+ label: t('meds.add'),
+ icon: PlusCircle,
+ onClick: () => { resetForm(); setIsAdding(true); },
+ }}
+ />
  ) : (
  medications.map((med, index) => {
  const info = medWithDoseInfo[index];
@@ -719,7 +739,7 @@ export default function Medications() {
             className={`stagger-enter rounded-2xl border transition-all duration-200 ${
  med.enabled
  ? info?.isDue
- ? 'bg-red-900/20 border-red-700 border-red-800 animate-[pulse_2s_ease-in-out_infinite]'
+ ? 'bg-red-900/20 border-red-700 border-red-800 animate-[pulse_2s_ease-in-out_infinite] motion-reduce:!animate-none'
  : 'bg-gray-800 border-gray-700 hover:shadow-md'
  : 'bg-gray-800/50 border-gray-700 opacity-50'
  }`}

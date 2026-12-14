@@ -26,6 +26,31 @@
 
         </activity>
 
+        <!-- Home-screen widget: the system broadcasts APPWIDGET_UPDATE and the
+             plugin asks the provider to repaint after JS writes new values. -->
+        <receiver
+            android:name=".GlucoraWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/glucora_widget_info" />
+        </receiver>
+
+        <!-- "Tomada" action of the persistent dose notification. Only this app
+             and the system send this broadcast, so it stays non-exported. -->
+        <receiver
+            android:name=".DoseActionReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.glucora.app.DOSE_TAKEN" />
+            </intent-filter>
+        </receiver>
+
         <!--
           Reboot safety net for medication alarms.
           The Capacitor @capacitor/local-notifications plugin already declares its

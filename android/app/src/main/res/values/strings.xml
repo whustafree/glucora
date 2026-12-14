@@ -4,4 +4,18 @@
     <string name="title_activity_main">Glucora</string>
     <string name="package_name">com.glucora.app</string>
     <string name="custom_url_scheme">com.glucora.app</string>
+
+    <!-- Home-screen widget -->
+    <string name="widget_name">Glucora · Resumen</string>
+    <string name="widget_description">Última glucosa y próxima dosis de Glucora.</string>
+    <string name="widget_last_glucose">Última glucosa</string>
+    <string name="widget_next_dose">Próxima dosis</string>
+    <string name="widget_placeholder">—</string>
+
+    <!-- Persistent companion dose notification -->
+    <string name="notification_channel_dose">Recordatorios de dosis</string>
+    <string name="notification_channel_dose_description">Aviso persistente con la próxima dosis y la acción «Tomada».</string>
+    <string name="notification_dose_title">Próxima dosis</string>
+    <string name="notification_dose_body">No olvides registrar tu medicación.</string>
+    <string name="notification_action_taken">Tomada</string>
 </resources>

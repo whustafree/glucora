@@ -6,7 +6,7 @@ import {
   type GlucoseUnit,
 } from '../utils/glucoseUnits';
 
-export type Theme = 'light' | 'dark';
+export type Theme = 'light' | 'dark' | 'contrast';
 
 export const THEME_STORAGE_KEY = 'diabetes-app-theme';
 export const LANGUAGE_STORAGE_KEY = 'diabetes-app-language';
@@ -28,7 +28,7 @@ const UIContext = createContext<UIContextValue | null>(null);
 function readStoredTheme(): Theme | null {
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
-    return raw === 'light' || raw === 'dark' ? raw : null;
+    return raw === 'light' || raw === 'dark' || raw === 'contrast' ? raw : null;
   } catch {
     return null;
   }
@@ -60,11 +60,15 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(readInitialLanguage);
   const [unit, setUnit] = useState<GlucoseUnit>(loadGlucoseUnit);
 
-  // Aplicar el tema al documento (Tailwind usa darkMode: 'class').
+  // Aplicar el tema al documento. Se mantiene la clase `dark` (Tailwind usa
+  // darkMode: 'class') y además se expone `data-theme` / `.contrast` para que
+  // el CSS de alto contraste pueda anular los colores sin tocar los otros temas.
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
-    root.style.colorScheme = theme;
+    root.classList.toggle('contrast', theme === 'contrast');
+    root.dataset.theme = theme;
+    root.style.colorScheme = theme === 'light' ? 'light' : 'dark';
     try {
       localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
@@ -87,7 +91,9 @@ export function UIProvider({ children }: { children: ReactNode }) {
   }, [unit]);
 
   const toggleTheme = useCallback(() => {
-    setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
+    setTheme(prev =>
+      prev === 'light' ? 'dark' : prev === 'dark' ? 'contrast' : 'light',
+    );
   }, []);
 
   const toggleUnit = useCallback(() => {

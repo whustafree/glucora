@@ -23,6 +23,9 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
 
         registerPlugin(BiometricPlugin.class);
+        // Companion native UI (widget data, persistent dose notification,
+        // system date/time pickers and tablet/landscape layout metrics).
+        registerPlugin(NativeUiPlugin.class);
 
         // Registered after the Capacitor plugins load, so this callback takes
         // precedence over @capacitor/app's own backButton callback. No JS code

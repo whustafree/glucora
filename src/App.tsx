@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { Activity, User, Salad, Scale, Bell, Pill, Cloud, CloudOff, RefreshCw, LogOut, X, Loader2, BellRing, BellPlus, ChevronDown, Settings, Utensils, WifiOff, Sparkles } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { Activity, User, Salad, Scale, Bell, Pill, Cloud, CloudOff, RefreshCw, LogOut, X, Loader2, BellRing, BellPlus, ChevronDown, Settings, Utensils, WifiOff } from 'lucide-react';
 import PageTransition from './components/PageTransition';
 import { useAuth } from './contexts/AuthContext';
 import { UIProvider, useUI } from './contexts/UIContext';
@@ -8,6 +8,9 @@ import { loadProfileFromCloud } from './utils/profileSync';
 import LoginPage from './components/LoginPage';
 import Dashboard from './components/Dashboard';
 import ConfirmModal from './components/ConfirmModal';
+import BottomNav, { type NavItem } from './components/BottomNav';
+import Onboarding from './components/Onboarding';
+import ToastProvider from './components/Toasts';
 
 // Carga diferida (lazy) de componentes grandes para optimizar el bundle inicial
 const UserProfileSection = lazy(() => import('./components/UserProfile'));
@@ -25,6 +28,8 @@ import { useNetworkStatus } from './utils/networkStatus';
 import AppLock from './components/AppLock';
 import { useAppLock } from './hooks/useAppLock';
 import { useAndroidBack } from './hooks/useAndroidBack';
+import { applyNativeLayoutVariables, hapticSuccess, onDoseTaken } from './utils/nativeUi';
+import { toast } from './components/Toasts';
 
 type Section = 'dashboard' | 'profile' | 'meals' | 'diet' | 'medications' | 'reminders' | 'notifications' | 'settings' | 'foodlog';
 
@@ -40,7 +45,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-const navItems: { id: Section; labelKey: string; icon: typeof Activity }[] = [
+const navItems: NavItem<Section>[] = [
  { id: 'dashboard', labelKey: 'nav.dashboard', icon: Activity },
  { id: 'profile', labelKey: 'nav.profile', icon: User },
  { id: 'meals', labelKey: 'nav.meals', icon: Salad },
@@ -49,6 +54,7 @@ const navItems: { id: Section; labelKey: string; icon: typeof Activity }[] = [
  { id: 'reminders', labelKey: 'nav.reminders', icon: Bell },
  { id: 'notifications', labelKey: 'nav.notifications', icon: BellPlus },
  { id: 'foodlog', labelKey: 'nav.foodlog', icon: Utensils },
+ { id: 'settings', labelKey: 'nav.settings', icon: Settings },
 ];
 
 const ONBOARDING_KEY = 'diabetes-app-onboarding-seen';
@@ -69,6 +75,17 @@ function AppShell() {
  const { isOnline, pendingCount } = useNetworkStatus();
  const lock = useAppLock();
  useAndroidBack();
+
+ // ─── INTEGRACIÓN NATIVA (widget, layout, notificación de dosis) ───
+ useEffect(() => {
+  void applyNativeLayoutVariables();
+  let dispose: (() => void) | undefined;
+  void onDoseTaken(() => {
+   void hapticSuccess();
+   toast.success('Toma registrada desde la notificación');
+  }).then(fn => { dispose = fn; });
+  return () => dispose?.();
+ }, [t]);
 
  // ─── SYNC PERFIL CON FIRESTORE ───
  useEffect(() => {
@@ -207,12 +224,12 @@ function AppShell() {
  setLoggingOut(false);
  };
 
- const dismissOnboarding = () => {
+ const dismissOnboarding = useCallback(() => {
  try { localStorage.setItem(ONBOARDING_KEY, '1'); } catch {
  // Almacenamiento no disponible: el aviso se oculta solo para esta sesión.
  }
  setShowOnboarding(false);
- };
+ }, []);
 
  // ─── AUTH GATE ───
  // Si Firebase está configurado y el usuario NO está autenticado, mostrar LoginPage
@@ -239,6 +256,7 @@ function AppShell() {
  return (
  <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-slate-900 transition-colors duration-300">
  <AppLock controller={lock} />
+ <ToastProvider />
  {/* Top Navigation Bar */}
  <header className="bg-gray-800/80 backdrop-blur-lg border-b border-gray-700 sticky top-0 z-50 transition-colors safe-top safe-x">
  <div className="max-w-6xl mx-auto px-4 sm:px-6">
@@ -305,11 +323,13 @@ function AppShell() {
  {/* Notificaciones bell */}
  <div className="relative">
  <button
+ type="button"
  onClick={() => { setShowNotificationPanel(!showNotificationPanel); if (unreadCount > 0) markAllRead(); }}
- className="p-2 rounded-xl text-gray-400 hover:text-blue-500 hover:bg-blue-50 hover:bg-blue-900/30 transition-all relative"
+ aria-expanded={showNotificationPanel}
+ className="focus-ring p-2 rounded-xl text-gray-400 hover:text-blue-500 hover:bg-blue-900/30 transition-all relative"
  title={t('common.notifications')} aria-label={t('common.notifications')}
  >
- <BellRing className="w-5 h-5"/>
+ <BellRing className="w-5 h-5" aria-hidden="true"/>
  {unreadCount > 0 && (
  <span className="absolute -top-0.5 -right-0.5 w-4.5 h-4.5 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center shadow-lg shadow-red-900/50 animate-pulse">
  {unreadCount > 9 ? '9+' : unreadCount}
@@ -325,7 +345,7 @@ function AppShell() {
  <div className="p-3 border-b border-gray-700 flex items-center justify-between">
  <h4 className="text-sm font-bold text-white">{t('common.notifications')}</h4>
  {notificationsHistory.length > 0 && (
- <button onClick={markAllRead} className="text-[11px] text-blue-400 font-semibold hover:text-blue-400 transition">
+ <button type="button" onClick={markAllRead} className="focus-ring text-[11px] text-blue-400 font-semibold hover:text-blue-400 transition">
  {t('common.markAllRead')}
  </button>
  )}
@@ -366,8 +386,10 @@ function AppShell() {
  {firebaseReady && user && (
  <div className="relative"ref={userMenuRef}>
  <button
+ type="button"
  onClick={() => setShowUserMenu(!showUserMenu)}
- className="flex items-center gap-1.5 p-1.5 pr-2 rounded-xl hover:bg-gray-700 transition-all group"
+ aria-expanded={showUserMenu}
+ className="focus-ring flex items-center gap-1.5 p-1.5 pr-2 rounded-xl hover:bg-gray-700 transition-all group"
  title={t('common.profileMenu')} aria-label={t('common.profileMenu')}
  >
  {user.photoURL ? (
@@ -385,7 +407,7 @@ function AppShell() {
  <span className="hidden sm:block text-xs text-gray-400 font-medium truncate max-w-[100px]">
  {user.displayName || user.email}
  </span>
- <ChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`} />
+ <ChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`} aria-hidden="true" />
  </button>
 
  {/* Dropdown menu */}
@@ -404,19 +426,21 @@ function AppShell() {
  <div className="p-2">
  {/* Ver perfil */}
  <button
+ type="button"
  onClick={() => { setSection('profile'); setShowUserMenu(false); }}
- className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:bg-gray-700/50 transition-all"
+ className="focus-ring w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:bg-gray-700/50 transition-all"
  >
- <User className="w-4 h-4 text-gray-400"/>
+ <User className="w-4 h-4 text-gray-400" aria-hidden="true"/>
  {t('common.myProfile')}
  </button>
 
  {/* Configuración de cuenta */}
  <button
+ type="button"
  onClick={() => { setSection('settings'); setShowUserMenu(false); }}
- className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:bg-gray-700/50 transition-all"
+ className="focus-ring w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:bg-gray-700/50 transition-all"
  >
- <Settings className="w-4 h-4 text-gray-400"/>
+ <Settings className="w-4 h-4 text-gray-400" aria-hidden="true"/>
  {t('common.accountSettings')}
  </button>
 
@@ -425,10 +449,11 @@ function AppShell() {
 
  {/* Cerrar sesión */}
  <button
+ type="button"
  onClick={() => { setShowUserMenu(false); setShowLogoutConfirm(true); }}
- className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-400 hover:bg-red-50 hover:bg-red-900/20 transition-all"
+ className="focus-ring w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-400 hover:bg-red-900/20 transition-all"
  >
- <LogOut className="w-4 h-4"/>
+ <LogOut className="w-4 h-4" aria-hidden="true"/>
  {t('common.logout')}
  </button>
  </div>
@@ -437,22 +462,25 @@ function AppShell() {
  </div>
  )}
 
- {/* Navigation — Desktop */}
- <nav className="hidden md:flex items-center gap-1 bg-gray-100/80 bg-gray-700/80 rounded-2xl p-1">
+ {/* Navigation — Desktop: oculta en pantallas estrechas (la reemplaza BottomNav) */}
+ <nav aria-label={t('common.navigation')} className="hidden md:flex items-center gap-1 bg-gray-100/80 bg-gray-700/80 rounded-2xl p-1">
  {navItems.map(item => {
  const Icon = item.icon;
  const isActive = section === item.id;
  return (
  <button
  key={item.id}
+ type="button"
  onClick={() => setSection(item.id)}
- className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-200 ${
+ aria-label={t(item.labelKey)}
+ aria-current={isActive ? 'page' : undefined}
+ className={`focus-ring flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-sm font-semibold transition-all duration-200 ${
  isActive
  ? 'bg-gray-700 text-white shadow-sm'
- : 'text-gray-400 hover:text-gray-400 hover:text-gray-200'
+ : 'text-gray-400 hover:text-gray-200'
  }`}
  >
- <Icon className={`w-4 h-4 ${isActive ? 'text-blue-400' : ''}`} />
+ <Icon className={`w-4 h-4 ${isActive ? 'text-blue-400' : ''}`} aria-hidden="true" />
  <span className="hidden sm:inline">{t(item.labelKey)}</span>
  </button>
  );
@@ -474,24 +502,8 @@ function AppShell() {
  </div>
  )}
 
- {/* Pista de bienvenida (solo la primera vez) */}
- {showOnboarding && (
- <div role="note" className="flex items-start gap-3 rounded-2xl border border-blue-700/50 bg-blue-900/20 p-4">
- <Sparkles className="w-5 h-5 flex-shrink-0 text-blue-400" aria-hidden="true"/>
- <div className="flex-1 min-w-0">
- <p className="text-sm font-bold text-blue-300">{t('onboarding.title')}</p>
- <p className="mt-1 text-xs text-blue-200/80">{t('onboarding.desc')}</p>
- </div>
- <button
- type="button"
- onClick={dismissOnboarding}
- aria-label={t('common.dismiss')}
- className="p-1 rounded-lg text-blue-300 hover:bg-blue-800/40 transition"
- >
- <X className="w-4 h-4"/>
- </button>
- </div>
- )}
+ {/* Carrusel de bienvenida (solo la primera vez) */}
+ <Onboarding open={showOnboarding} onDismiss={dismissOnboarding} />
 
  <Suspense fallback={
             <div className="flex items-center justify-center py-20">
@@ -548,32 +560,8 @@ function AppShell() {
  />
  )}
 
- {/* Bottom Navigation — Mobile */}
- <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-gray-800/90 backdrop-blur-lg border-t border-gray-700 z-50"style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
- <div className="flex items-center justify-around px-1 py-1">
- {navItems.map(item => {
- const Icon = item.icon;
- const isActive = section === item.id;
- return (
- <button
- key={item.id}
- onClick={() => setSection(item.id)}
- className={`flex flex-col items-center gap-0.5 py-2 px-1.5 rounded-xl transition-all duration-200 min-w-0 ${
- isActive
- ? 'text-blue-400'
- : 'text-gray-400 text-gray-400 hover:text-gray-400 hover:text-gray-300'
- }`}
- >
- <Icon className={`w-5 h-5 ${isActive ? 'drop-shadow-sm' : ''}`} />
- <span className={`text-[9px] font-semibold leading-tight truncate max-w-[60px] ${isActive ? 'opacity-100' : 'opacity-70'}`}>
- {t(item.labelKey)}
- </span>
- {isActive && <div className="w-4 h-0.5 rounded-full bg-blue-600 bg-blue-400 mt-0.5"/>}
- </button>
- );
- })}
- </div>
- </nav>
+ {/* Bottom Navigation — Mobile (la navegación del encabezado es md+) */}
+ <BottomNav items={navItems} activeId={section} onSelect={setSection} />
 
  {/* PWA Spacer for bottom nav on mobile */}
  <div className="md:hidden h-16"/>
@@ -666,11 +654,12 @@ function ToastNotification({ title, body, type, onDismiss, dismissLabel }: {
  </div>
 
  <button
+ type="button"
  onClick={onDismiss}
  aria-label={dismissLabel || 'Cerrar notificación'}
- className="p-1.5 text-gray-300 text-gray-400 hover:text-gray-500 hover:text-gray-300 hover:bg-gray-700 rounded-xl transition flex-shrink-0 self-start"
+ className="focus-ring p-1.5 text-gray-400 hover:text-gray-300 hover:bg-gray-700 rounded-xl transition flex-shrink-0 self-start"
  >
- <X className="w-4 h-4"/>
+ <X className="w-4 h-4" aria-hidden="true"/>
  </button>
 
  {/* Indicador de swipe */}
@@ -715,22 +704,24 @@ function PWAInstallPrompt({ closeLabel }: { closeLabel?: string }) {
  <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-80 bg-gray-800 rounded-2xl shadow-2xl border border-gray-700 p-4 z-50 animate-[fadeIn_0.3s_ease-out]">
  <div className="flex items-start gap-3">
  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center flex-shrink-0">
- <Activity className="w-5 h-5 text-white"/>
+ <Activity className="w-5 h-5 text-white" aria-hidden="true"/>
  </div>
  <div className="flex-1 min-w-0">
  <p className="text-sm font-bold text-white">{t('common.install')}</p>
  <p className="text-xs text-gray-400 mt-0.5">{t('common.installDesc')}</p>
  </div>
  <button
+ type="button"
  onClick={handleInstall}
- className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition flex-shrink-0 self-start"
+ className="focus-ring px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition flex-shrink-0 self-start"
  >
  {t('common.installAction')}
  </button>
  <button
+ type="button"
  onClick={() => setShowPrompt(false)}
  aria-label={closeLabel || 'Cerrar'}
- className="p-1 text-gray-300 text-gray-400 hover:text-gray-500 hover:text-gray-300 transition flex-shrink-0"
+ className="focus-ring p-1 text-gray-400 hover:text-gray-300 transition flex-shrink-0"
  >
  ✕
  </button>

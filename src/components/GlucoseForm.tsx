@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { MealType, GlucoseEntry } from '../types';
 import { mealLabels } from '../types';
 import { addEntry, generateId } from '../utils/helpers';
+import { hapticSuccess, updateNativeWidget } from '../utils/nativeUi';
 import { PlusCircle, Syringe, Apple, StickyNote, AlertTriangle, CheckCircle } from 'lucide-react';
 
 interface GlucoseFormProps {
@@ -34,6 +35,8 @@ export default function GlucoseForm({ onEntryAdded }: GlucoseFormProps) {
 
  const updatedEntries = addEntry(entry);
  onEntryAdded(updatedEntries);
+ void hapticSuccess();
+ void updateNativeWidget(`${glucoseValue} mg/dL`, '');
 
  setValue('');
  setMeal('');

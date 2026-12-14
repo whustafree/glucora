@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- White-on-transparent silhouette used as the notification small icon and
+     as the "Tomada" action icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,2C12,2 5,10.1 5,14.6a7,7 0,0 0,14 0C19,10.1 12,2 12,2zM12,17.5a2.9,2.9 0,0 1,-2.9 -2.9c0,-1.7 2.9,-5.4 2.9,-5.4s2.9,3.7 2.9,5.4a2.9,2.9 0,0 1,-2.9 2.9z" />
+</vector>

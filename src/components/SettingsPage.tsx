@@ -1,11 +1,14 @@
 import { useState, useMemo, useEffect, type ChangeEvent } from 'react';
+import type { jsPDF } from 'jspdf';
+import { PdfPreviewModal } from './visual/PdfPreviewModal';
 import { useAuth } from '../contexts/AuthContext';
 import {
  User, Lock, Mail, LogOut, Trash2, AlertCircle, Eye, EyeOff,
- CheckCircle2, Loader2, AlertTriangle, History, Shield, Clock,
- Download, Upload, Bell, Droplets, Sun, Moon, Languages, Gauge
+ Loader2, AlertTriangle, History, Shield, Clock,
+ Download, Upload, Bell, Droplets, Sun, Moon, Languages, Gauge, Contrast
 } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
+import { toast } from './Toasts';
 import { getActivityLog, addActivity, clearActivityLog } from '../utils/activityLog';
 import { collectAllData, downloadJson, getExportStats, importData } from '../utils/dataExport';
 import { getNotifPreferences, setNotifPreference, setAllNotifPreferences, NOTIF_TYPES, type NotifType } from '../utils/notificationPreferences';
@@ -66,11 +69,9 @@ function saveRole(role: UserRole) {
 function GlucoseTargetsPanel() {
  const { t } = useUI();
  const [targets, setTargets] = useState(() => loadTargets());
- const [saved, setSaved] = useState(false);
 
  const update = (key: keyof typeof targets, value: string) => {
  const num = Number(value);
- setSaved(false);
  setTargets(prev => normalizeTargets({ ...prev, [key]: Number.isFinite(num) ? num : prev[key] }));
  };
 
@@ -78,13 +79,13 @@ function GlucoseTargetsPanel() {
  const finalTargets = normalizeTargets(targets);
  saveTargets(finalTargets);
  setTargets(finalTargets);
- setSaved(true);
+ toast.success(t('common.saveSuccess'));
  };
 
  const handleReset = () => {
  saveTargets(DEFAULT_TARGETS);
  setTargets(DEFAULT_TARGETS);
- setSaved(true);
+ toast.success(t('common.saveSuccess'));
  };
 
  return (
@@ -125,7 +126,6 @@ function GlucoseTargetsPanel() {
  <button onClick={handleReset} className="px-4 py-2.5 rounded-xl bg-gray-700 hover:bg-gray-600 text-white text-sm font-semibold">
  {t('settings.reset')}
  </button>
- {saved && <span className="self-center text-sm text-green-400">{t('common.saveSuccess')}</span>}
  </div>
  </div>
  <div className="bg-amber-900/20 border border-amber-700/50 rounded-2xl p-4 text-sm text-amber-200">
@@ -156,8 +156,6 @@ export default function SettingsPage() {
  const [confirmPassword, setConfirmPassword] = useState('');
  const [showPasswords, setShowPasswords] = useState(false);
  const [changingPassword, setChangingPassword] = useState(false);
- const [passwordError, setPasswordError] = useState('');
- const [passwordSuccess, setPasswordSuccess] = useState(false);
 
  // ─── Logout ───
  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -173,7 +171,7 @@ export default function SettingsPage() {
  const [exportStats, setExportStats] = useState(getExportStats);
  const [exporting, setExporting] = useState(false);
  const [pdfExporting, setPdfExporting] = useState(false);
- const [importMessage, setImportMessage] = useState('');
+ const [previewDoc, setPreviewDoc] = useState<jsPDF | null>(null);
 
  // ─── Notification Preferences ───
  const [notifPrefs, setNotifPrefs] = useState<Record<NotifType, boolean>>(getNotifPreferences);
@@ -204,19 +202,16 @@ export default function SettingsPage() {
 
  // ─── Handle Change Password ───
  const handleChangePassword = async () => {
- setPasswordError('');
- setPasswordSuccess(false);
-
  if (!currentPassword) {
- setPasswordError('Ingresa tu contraseña actual');
+ toast.error('Ingresa tu contraseña actual');
  return;
  }
  if (newPassword.length < 6) {
- setPasswordError('La nueva contraseña debe tener al menos 6 caracteres');
+ toast.error('La nueva contraseña debe tener al menos 6 caracteres');
  return;
  }
  if (newPassword !== confirmPassword) {
- setPasswordError('Las contraseñas nuevas no coinciden');
+ toast.error('Las contraseñas nuevas no coinciden');
  return;
  }
 
@@ -224,11 +219,10 @@ export default function SettingsPage() {
  try {
  await changePassword(currentPassword, newPassword);
  addActivity({ type: 'password_change', label: 'Cambio de contraseña', detail: 'Contraseña actualizada exitosamente' });
- setPasswordSuccess(true);
+ toast.success('Contraseña actualizada');
  setCurrentPassword('');
  setNewPassword('');
  setConfirmPassword('');
- setTimeout(() => setPasswordSuccess(false), 4000);
  } catch (err: unknown) {
  const { code, message } = err as { code?: string; message?: string };
  const msg =
@@ -239,7 +233,7 @@ export default function SettingsPage() {
  : code === 'auth/weak-password'
  ? 'La contraseña es muy débil'
  : message || 'Error al cambiar la contraseña';
- setPasswordError(msg);
+ toast.error(msg);
  } finally {
  setChangingPassword(false);
  }
@@ -302,13 +296,15 @@ export default function SettingsPage() {
  if (!file) return;
  try {
  const result = importData(await file.text());
- setImportMessage(result.ok
-  ? `Restauradas ${result.restored.length} claves. Recargá la app para ver los cambios.`
-  : (result.error || 'No se restauraron datos.'));
+ if (result.ok) {
+ toast.success(`Restauradas ${result.restored.length} claves. Recargá la app para ver los cambios.`);
+ } else {
+ toast.error(result.error || 'No se restauraron datos.');
+ }
  setExportStats(getExportStats());
  addActivity({ type: 'settings_change', label: 'Importación de datos', detail: `${result.restored.length} claves restauradas` });
  } catch (err) {
- setImportMessage(err instanceof Error ? err.message : 'No se pudo importar el archivo.');
+ toast.error(err instanceof Error ? err.message : 'No se pudo importar el archivo.');
  }
  };
 
@@ -317,17 +313,18 @@ export default function SettingsPage() {
  setPdfExporting(true);
  try {
  // Carga bajo demanda: jspdf/html2canvas solo se descargan al exportar.
- const { generatePdfReport, downloadPdf } = await import('../utils/pdfExport');
+ const { generatePdfReport } = await import('../utils/pdfExport');
  const doc = await generatePdfReport(null, {
  includeGlucoseChart: false,
  includeHealthScore: true,
  includeFoodLog: true,
  includeStats: true,
  });
- downloadPdf(doc);
+ setPreviewDoc(doc);
  addActivity({ type: 'settings_change', label: 'Exportación de datos', detail: 'Reporte PDF generado' });
  } catch (err) {
  console.error('Error generating PDF:', err);
+ toast.error('No se pudo generar el reporte PDF.');
  } finally {
  setPdfExporting(false);
  }
@@ -411,20 +408,24 @@ export default function SettingsPage() {
  </h3>
 
  <div className="space-y-5">
- {/* Tema claro / oscuro */}
+ {/* Tema claro / oscuro / alto contraste */}
  <div>
  <p className="text-sm font-semibold text-gray-200 flex items-center gap-2 mb-2">
  <Sun className="w-4 h-4 text-amber-400" aria-hidden="true"/>
  {t('common.theme')}
  </p>
- <div className="flex gap-2" role="group" aria-label={t('common.theme')}>
- {([['light', 'common.themeLight', Sun], ['dark', 'common.themeDark', Moon]] as const).map(([value, labelKey, Icon]) => (
+ <div className="flex flex-wrap gap-2" role="group" aria-label={t('common.theme')}>
+ {([
+ ['light', 'common.themeLight', Sun],
+ ['dark', 'common.themeDark', Moon],
+ ['contrast', 'common.themeContrast', Contrast],
+ ] as const).map(([value, labelKey, Icon]) => (
  <button
  key={value}
  type="button"
  onClick={() => setTheme(value)}
  aria-pressed={theme === value}
- className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+ className={`focus-ring flex items-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${
  theme === value ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
  }`}
  >
@@ -654,9 +655,6 @@ export default function SettingsPage() {
  className="hidden"
  />
  </div>
- {importMessage && (
- <p className="mt-3 text-xs text-gray-300 bg-gray-700/50 rounded-lg p-2" role="status">{importMessage}</p>
- )}
  </div>
 
  {/* Preferencias de Notificaciones */}
@@ -755,23 +753,6 @@ export default function SettingsPage() {
  Ingresa tu contraseña actual y una nueva contraseña.
  Debe tener al menos 6 caracteres.
  </p>
-
- {passwordSuccess && (
- <div className="p-4 rounded-xl bg-green-900/30 border border-green-700 border-green-800 flex items-start gap-3 mb-4 animate-[fadeIn_0.3s_ease-out]">
- <CheckCircle2 className="w-5 h-5 text-green-400 mt-0.5 flex-shrink-0"/>
- <div>
- <p className="text-sm font-semibold text-green-300">Contraseña actualizada</p>
- <p className="text-xs text-green-400 mt-0.5">Tu contraseña se ha cambiado exitosamente.</p>
- </div>
- </div>
- )}
-
- {passwordError && (
- <div className="p-4 rounded-xl bg-red-900/30 border border-red-700 border-red-800 flex items-start gap-3 mb-4 animate-[fadeIn_0.3s_ease-out]">
- <AlertCircle className="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0"/>
- <p className="text-sm text-red-300">{passwordError}</p>
- </div>
- )}
 
  <div className="space-y-4">
  <div>
@@ -1082,6 +1063,12 @@ export default function SettingsPage() {
  {activeTab === 'health' && (
  <GlucoseTargetsPanel />
  )}
+
+ <PdfPreviewModal
+ doc={previewDoc}
+ open={previewDoc !== null}
+ onClose={() => setPreviewDoc(null)}
+ />
  </div>
  );
 }

@@ -29,6 +29,22 @@
  .safe-bottom { padding-bottom: var(--sab); }
  .safe-x { padding-left: var(--sal); padding-right: var(--sar); }
 
+ /* Qualifiers nativos (res/values-<qualifier>/dimens.xml vía NativeUiPlugin). */
+ :root {
+ --glucora-content-padding: 16px;
+ --glucora-card-gap: 12px;
+ --glucora-max-content-width: 640px;
+ }
+ .glucora-page {
+ padding: var(--glucora-content-padding);
+ max-width: var(--glucora-max-content-width);
+ margin: 0 auto;
+ }
+ .glucora-card-list {
+ display: grid;
+ gap: var(--glucora-card-gap);
+ }
+
  * {
  margin: 0;
  padding: 0;
@@ -52,7 +68,7 @@
  color-scheme: dark;
  }
 
- html:not(.dark) {
+ html:not(.dark):not(.contrast) {
  color-scheme: light;
  --color-bg-primary: #f8fafc;
  --color-bg-secondary: #f1f5f9;
@@ -83,6 +99,13 @@
  [role='button']:focus-visible {
  outline: 2px solid var(--color-accent);
  outline-offset: 2px;
+ }
+
+ /* Anillo de foco reutilizable para controles interactivos nuevos. */
+ .focus-ring:focus-visible {
+ outline: 2px solid var(--color-accent);
+ outline-offset: 2px;
+ border-radius: 8px;
  }
 
  /* ─── ANIMATIONS ─── */
@@ -398,59 +421,168 @@ input[type="number"] {
    La app está escrita con utilidades obscuras; estas reglas las adaptan
    cuando <html> no tiene la clase `dark`. En modo obscuro no se aplica nada
    y las utilidades Tailwind siguen funcionando igual. */
-html:not(.dark) #root {
+html:not(.dark):not(.contrast) #root {
   background: var(--color-bg-primary);
   color: var(--color-text-primary);
 }
 
-html:not(.dark) [class~='bg-gray-900'],
-html:not(.dark) [class~='bg-gray-800'],
-html:not(.dark) [class~='bg-gray-800/80'],
-html:not(.dark) [class~='bg-gray-800/90'],
-html:not(.dark) [class~='bg-gray-800/50'] {
+html:not(.dark):not(.contrast) [class~='bg-gray-900'],
+html:not(.dark):not(.contrast) [class~='bg-gray-800'],
+html:not(.dark):not(.contrast) [class~='bg-gray-800/80'],
+html:not(.dark):not(.contrast) [class~='bg-gray-800/90'],
+html:not(.dark):not(.contrast) [class~='bg-gray-800/50'] {
   background-color: #ffffff !important;
 }
 
-html:not(.dark) [class~='bg-gray-700'],
-html:not(.dark) [class~='bg-gray-700/50'],
-html:not(.dark) [class~='bg-gray-700/40'],
-html:not(.dark) [class~='bg-gray-700/30'],
-html:not(.dark) [class~='bg-gray-700/80'] {
+html:not(.dark):not(.contrast) [class~='bg-gray-700'],
+html:not(.dark):not(.contrast) [class~='bg-gray-700/50'],
+html:not(.dark):not(.contrast) [class~='bg-gray-700/40'],
+html:not(.dark):not(.contrast) [class~='bg-gray-700/30'],
+html:not(.dark):not(.contrast) [class~='bg-gray-700/80'] {
   background-color: #e2e8f0 !important;
 }
 
-html:not(.dark) [class~='bg-gray-100'],
-html:not(.dark) [class~='bg-gray-100/80'],
-html:not(.dark) [class~='bg-gray-50'],
-html:not(.dark) [class~='bg-gray-50/50'] {
+html:not(.dark):not(.contrast) [class~='bg-gray-100'],
+html:not(.dark):not(.contrast) [class~='bg-gray-100/80'],
+html:not(.dark):not(.contrast) [class~='bg-gray-50'],
+html:not(.dark):not(.contrast) [class~='bg-gray-50/50'] {
   background-color: #f1f5f9 !important;
 }
 
-html:not(.dark) [class~='text-white'] {
+html:not(.dark):not(.contrast) [class~='text-white'] {
   color: #0f172a !important;
 }
 
 /* El texto sobre cabeceras/botones con degradado se mantiene blanco. */
-html:not(.dark) [class~='bg-gradient-to-br'][class~='text-white'],
-html:not(.dark) [class~='bg-gradient-to-r'][class~='text-white'],
-html:not(.dark) [class~='bg-gradient-to-br'] [class~='text-white'],
-html:not(.dark) [class~='bg-gradient-to-r'] [class~='text-white'] {
+html:not(.dark):not(.contrast) [class~='bg-gradient-to-br'][class~='text-white'],
+html:not(.dark):not(.contrast) [class~='bg-gradient-to-r'][class~='text-white'],
+html:not(.dark):not(.contrast) [class~='bg-gradient-to-br'] [class~='text-white'],
+html:not(.dark):not(.contrast) [class~='bg-gradient-to-r'] [class~='text-white'] {
   color: #ffffff !important;
 }
 
-html:not(.dark) [class~='text-gray-100'],
-html:not(.dark) [class~='text-gray-200'],
-html:not(.dark) [class~='text-gray-300'] {
+html:not(.dark):not(.contrast) [class~='text-gray-100'],
+html:not(.dark):not(.contrast) [class~='text-gray-200'],
+html:not(.dark):not(.contrast) [class~='text-gray-300'] {
   color: #334155 !important;
 }
 
-html:not(.dark) [class~='text-gray-400'],
-html:not(.dark) [class~='text-gray-500'] {
+html:not(.dark):not(.contrast) [class~='text-gray-400'],
+html:not(.dark):not(.contrast) [class~='text-gray-500'] {
   color: #475569 !important;
 }
 
-html:not(.dark) [class~='border-gray-700'],
-html:not(.dark) [class~='border-gray-600'],
-html:not(.dark) [class~='border-gray-800'] {
+html:not(.dark):not(.contrast) [class~='border-gray-700'],
+html:not(.dark):not(.contrast) [class~='border-gray-600'],
+html:not(.dark):not(.contrast) [class~='border-gray-800'] {
   border-color: #cbd5e1 !important;
+}
+
+/* ─── HIGH CONTRAST THEME ───
+   UIContext (and the pre-paint script in index.html) put both the `.contrast`
+   class and `data-theme="contrast"` on <html>. Light-mode overrides above are
+   explicitly skipped for this theme, so the dark Tailwind utilities remain the
+   base and are pushed to pure black / white with a yellow focus accent. */
+html.contrast,
+html[data-theme='contrast'] {
+  color-scheme: dark;
+  --color-bg-primary: #000000;
+  --color-bg-secondary: #0a0a0a;
+  --color-bg-card: #000000;
+  --color-bg-elevated: #1a1a1a;
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #ffffff;
+  --color-border: #ffffff;
+  --color-accent: #ffff00;
+  --color-accent-hover: #ffff66;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --shadow-xl: none;
+}
+
+html.contrast #root,
+html[data-theme='contrast'] #root {
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+}
+
+html.contrast [class~='bg-gray-900'],
+html.contrast [class~='bg-gray-800'],
+html.contrast [class~='bg-gray-800/80'],
+html.contrast [class~='bg-gray-800/90'],
+html.contrast [class~='bg-gray-800/50'],
+html[data-theme='contrast'] [class~='bg-gray-900'],
+html[data-theme='contrast'] [class~='bg-gray-800'],
+html[data-theme='contrast'] [class~='bg-gray-800/80'],
+html[data-theme='contrast'] [class~='bg-gray-800/90'],
+html[data-theme='contrast'] [class~='bg-gray-800/50'] {
+  background-color: #000000 !important;
+}
+
+html.contrast [class~='bg-gray-700'],
+html.contrast [class~='bg-gray-700/50'],
+html.contrast [class~='bg-gray-700/40'],
+html.contrast [class~='bg-gray-700/30'],
+html.contrast [class~='bg-gray-700/80'],
+html[data-theme='contrast'] [class~='bg-gray-700'],
+html[data-theme='contrast'] [class~='bg-gray-700/50'],
+html[data-theme='contrast'] [class~='bg-gray-700/40'],
+html[data-theme='contrast'] [class~='bg-gray-700/30'],
+html[data-theme='contrast'] [class~='bg-gray-700/80'] {
+  background-color: #1a1a1a !important;
+}
+
+html.contrast [class~='bg-gray-100'],
+html.contrast [class~='bg-gray-100/80'],
+html.contrast [class~='bg-gray-50'],
+html.contrast [class~='bg-gray-50/50'],
+html[data-theme='contrast'] [class~='bg-gray-100'],
+html[data-theme='contrast'] [class~='bg-gray-100/80'],
+html[data-theme='contrast'] [class~='bg-gray-50'],
+html[data-theme='contrast'] [class~='bg-gray-50/50'] {
+  background-color: #0a0a0a !important;
+}
+
+/* Gradientes de fondo se eliminan para no perder contraste. */
+html.contrast [class~='bg-gradient-to-br'],
+html.contrast [class~='bg-gradient-to-r'],
+html[data-theme='contrast'] [class~='bg-gradient-to-br'],
+html[data-theme='contrast'] [class~='bg-gradient-to-r'] {
+  background-image: none !important;
+}
+
+html.contrast [class~='text-white'],
+html.contrast [class~='text-gray-100'],
+html.contrast [class~='text-gray-200'],
+html.contrast [class~='text-gray-300'],
+html.contrast [class~='text-gray-400'],
+html.contrast [class~='text-gray-500'],
+html[data-theme='contrast'] [class~='text-white'],
+html[data-theme='contrast'] [class~='text-gray-100'],
+html[data-theme='contrast'] [class~='text-gray-200'],
+html[data-theme='contrast'] [class~='text-gray-300'],
+html[data-theme='contrast'] [class~='text-gray-400'],
+html[data-theme='contrast'] [class~='text-gray-500'] {
+  color: #ffffff !important;
+}
+
+html.contrast [class~='border-gray-700'],
+html.contrast [class~='border-gray-600'],
+html.contrast [class~='border-gray-800'],
+html[data-theme='contrast'] [class~='border-gray-700'],
+html[data-theme='contrast'] [class~='border-gray-600'],
+html[data-theme='contrast'] [class~='border-gray-800'] {
+  border-color: #ffffff !important;
+}
+
+/* ─── REDUCED MOTION ─── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

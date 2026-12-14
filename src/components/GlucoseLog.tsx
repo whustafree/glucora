@@ -3,12 +3,15 @@ import { mealLabels } from '../types';
 import { getGlucoseStatus, formatTime, deleteEntry } from '../utils/helpers';
 import { Trash2, Syringe, Apple, Clock, Activity } from 'lucide-react';
 import EmptyState from './EmptyState';
+import { useVisualText } from './visual/useVisualText';
 import { useUI } from '../contexts/UIContext';
 import { formatGlucose } from '../utils/glucoseUnits';
 
 interface GlucoseLogProps {
  entries: GlucoseEntry[];
  onEntryDeleted: (entries: GlucoseEntry[]) => void;
+ /** Optional CTA shown when the log is empty. */
+ onAddReading?: () => void;
 }
 
 function getGlucoseBg(value: number): string {
@@ -19,8 +22,9 @@ function getGlucoseBg(value: number): string {
  return 'bg-red-100 text-red-600';
 }
 
-export default function GlucoseLog({ entries, onEntryDeleted }: GlucoseLogProps) {
+export default function GlucoseLog({ entries, onEntryDeleted, onAddReading }: GlucoseLogProps) {
  const { t, unit } = useUI();
+ const vt = useVisualText();
  const handleDelete = (id: string) => {
  const updated = deleteEntry(id);
  onEntryDeleted(updated);
@@ -31,6 +35,10 @@ export default function GlucoseLog({ entries, onEntryDeleted }: GlucoseLogProps)
         title={t('glucose.noReadings')}
         description={t('glucose.noReadingsDesc')}
         emoji="🩸"
+        primaryCta={onAddReading ? {
+          label: vt('Registrar medición', 'Log a reading'),
+          onClick: onAddReading,
+        } : undefined}
       />
     );
   }
@@ -62,7 +70,7 @@ export default function GlucoseLog({ entries, onEntryDeleted }: GlucoseLogProps)
  return (
  <div
  key={entry.id}
- className="group bg-gray-800 rounded-xl p-4 border border-gray-700 hover:border-gray-200 hover:border-gray-600 hover:shadow-sm transition-all duration-200 fade-in"
+ className="group bg-gray-800 rounded-xl p-4 border border-gray-700 hover:border-gray-200 hover:border-gray-600 hover:shadow-sm transition-all duration-200 fade-in motion-reduce:transition-none motion-reduce:!animate-none"
  >
  <div className="flex items-center justify-between">
  <div className="flex items-center gap-4">
