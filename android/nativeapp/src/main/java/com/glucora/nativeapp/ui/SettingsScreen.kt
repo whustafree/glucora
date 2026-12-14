@@ -1,9 +1,13 @@
 package com.glucora.nativeapp.ui
 
 import android.Manifest
+import android.app.AlarmManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -40,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.glucora.nativeapp.AppContainer
+import com.glucora.nativeapp.alarm.MedicationAlarmScheduler
 import com.glucora.nativeapp.auth.AuthState
 import com.glucora.nativeapp.data.GlucoseTargetsEntity
 import com.glucora.nativeapp.data.UserProfileEntity
@@ -117,6 +122,18 @@ fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> notificationsGranted = granted }
+
+    // Exact dose alarms need a special access on Android 12+ (API 31). This is not
+    // a runtime permission, so the Settings screen must send the user to the system
+    // special-app-access page and re-check the result when they come back.
+    var exactAlarmsGranted by remember { mutableStateOf(hasExactAlarmAccess(context)) }
+    val exactAlarmLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { _ ->
+        exactAlarmsGranted = hasExactAlarmAccess(context)
+        // Re-arm the dose window so newly granted exact access takes effect at once.
+        scope.launch { MedicationAlarmScheduler.reschedule(context.applicationContext) }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -333,6 +350,38 @@ fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
                 }
             }
             Spacer(Modifier.height(12.dp))
+            Text(
+                if (exactAlarmsGranted) {
+                    if (lang == "en") "Exact alarms enabled" else "Alarmas exactas activadas"
+                } else if (lang == "en") {
+                    "Exact alarms off: doses may arrive slightly late"
+                } else {
+                    "Alarmas exactas desactivadas: las dosis pueden llegar con un leve retraso"
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (!exactAlarmsGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Spacer(Modifier.height(8.dp))
+                PrimaryButton(
+                    if (lang == "en") "Allow exact alarms" else "Permitir alarmas exactas"
+                ) {
+                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                    }
+                    runCatching { exactAlarmLauncher.launch(intent) }.onFailure {
+                        Toast.makeText(
+                            context,
+                            if (lang == "en") {
+                                "Could not open exact alarm settings"
+                            } else {
+                                "No se pudieron abrir los ajustes de alarmas exactas"
+                            },
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(checked = biometric, onCheckedChange = { scope.launch { settings.setBiometricLock(it) } })
                 Text(t("biometric"), modifier = Modifier.padding(start = 8.dp))
@@ -377,6 +426,14 @@ fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
             modifier = Modifier.padding(vertical = 8.dp))
     }
 }
+
+/** Exact alarms require the SCHEDULE_EXACT_ALARM special access on Android 12+. */
+private fun hasExactAlarmAccess(context: Context): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+    } else {
+        true
+    }
 
 @Composable
 private fun NumberField(label: String, value: String, onChange: (String) -> Unit) {

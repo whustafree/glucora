@@ -1,7 +1,75 @@
 import type { FoodLogEntry } from '../types';
 import { generateId } from './helpers';
+import { getFirebaseAuth, isFirebaseConfigured } from '../firebase/config';
+import { saveToCloud } from './cloudSync';
+import { addToQueue, type QueueItem } from './offlineQueue';
 
 const STORAGE_KEY = 'diabetes-app-food-log';
+/** Misma subcolección que usa la app nativa: users/{uid}/foodlog/all. */
+const COLLECTION = 'foodlog';
+
+type FoodChangeAction = QueueItem['action'];
+
+/** UID actual, o null en modo demo / sin sesión (la sync es un no-op seguro). */
+function currentUid(): string | null {
+  if (!isFirebaseConfigured()) return null;
+  try {
+    return getFirebaseAuth().currentUser?.uid ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+function enqueueChange(action: FoodChangeAction, entry: FoodLogEntry): void {
+  try {
+    addToQueue({
+      type: 'foodlog',
+      action,
+      data: entry as unknown as Record<string, unknown>,
+    });
+  } catch {
+    // La cola es best-effort: el cambio ya quedó guardado en local.
+  }
+}
+
+// Serializamos las escrituras en la nube para que una respuesta tardía no
+// sobrescriba un array más reciente (cada save envía el array completo).
+let pendingSync: Promise<void> = Promise.resolve();
+
+/**
+ * Sincroniza un cambio local ya guardado. Las firmas públicas siguen siendo
+ * síncronas: la subida a la nube ocurre en segundo plano y nunca bloquea la UI.
+ *
+ * - Online: saves del array completo, igual que las entradas de glucosa.
+ * - Offline (o si la nube rechaza la escritura): se encola el cambio para que
+ *   `replayOfflineQueue()` lo aplique con last-write-wins al reconectar.
+ */
+function syncFoodLogChange(
+  action: FoodChangeAction,
+  entries: FoodLogEntry[],
+  entry: FoodLogEntry
+): void {
+  const uid = currentUid();
+  if (!uid) return;
+
+  const snapshot = [...entries];
+  pendingSync = pendingSync
+    .then(async () => {
+      if (isOffline()) {
+        enqueueChange(action, entry);
+        return;
+      }
+      const saved = await saveToCloud(uid, COLLECTION, snapshot);
+      if (!saved) enqueueChange(action, entry);
+    })
+    .catch(() => {
+      // Nunca propagar un fallo de red: la escritura local ya se realizó.
+    });
+}
 
 export function loadFoodLog(): FoodLogEntry[] {
   try {
@@ -25,18 +93,28 @@ export function addFoodEntry(entry: Omit<FoodLogEntry, 'id' | 'createdAt'>): Foo
   };
   entries.unshift(newEntry);
   saveFoodLog(entries);
+  syncFoodLogChange('create', entries, newEntry);
   return entries;
 }
 
 export function deleteFoodEntry(id: string): FoodLogEntry[] {
-  const entries = loadFoodLog().filter(e => e.id !== id);
+  const all = loadFoodLog();
+  const removed = all.find(e => e.id === id);
+  const entries = all.filter(e => e.id !== id);
   saveFoodLog(entries);
+  if (removed) syncFoodLogChange('delete', entries, removed);
   return entries;
 }
 
 export function updateFoodEntry(id: string, updates: Partial<FoodLogEntry>): FoodLogEntry[] {
-  const entries = loadFoodLog().map(e => e.id === id ? { ...e, ...updates } : e);
+  const changed: { entry?: FoodLogEntry } = {};
+  const entries = loadFoodLog().map(e => {
+    if (e.id !== id) return e;
+    changed.entry = { ...e, ...updates };
+    return changed.entry;
+  });
   saveFoodLog(entries);
+  if (changed.entry) syncFoodLogChange('update', entries, changed.entry);
   return entries;
 }
 

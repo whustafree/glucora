@@ -9,6 +9,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -141,7 +143,7 @@ interface GlucoraDao {
         SyncStateEntity::class,
         MealPlanEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -150,6 +152,13 @@ abstract class GlucoraDatabase : RoomDatabase() {
     abstract fun dao(): GlucoraDao
 
     companion object {
+        /** v3 adds the nullable profile timezone without dropping existing rows. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN timezone TEXT")
+            }
+        }
+
         @Volatile
         private var INSTANCE: GlucoraDatabase? = null
 
@@ -160,6 +169,7 @@ abstract class GlucoraDatabase : RoomDatabase() {
                     GlucoraDatabase::class.java,
                     "glucora.db",
                 )
+                    .addMigrations(MIGRATION_2_3)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

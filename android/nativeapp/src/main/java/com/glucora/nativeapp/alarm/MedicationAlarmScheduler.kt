@@ -38,6 +38,14 @@ object MedicationAlarmScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
             ?: return@withContext
 
+        // On Android 12+ exact alarms require the SCHEDULE_EXACT_ALARM special access.
+        // Check it once per refresh so we never attempt a denied exact alarm.
+        val canScheduleExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            alarmManager.canScheduleExactAlarms()
+        } else {
+            true
+        }
+
         meds.forEach { med ->
             upcomingDoses(med, 28).forEachIndexed { index, dose ->
                 val intent = Intent(context, MedicationAlarmReceiver::class.java).apply {
@@ -54,13 +62,34 @@ object MedicationAlarmScheduler {
                     flags,
                 )
                 try {
-                    alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        dose.doseAt,
-                        pendingIntent,
-                    )
+                    if (canScheduleExact) {
+                        alarmManager.setExactAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP,
+                            dose.doseAt,
+                            pendingIntent,
+                        )
+                    } else {
+                        // Special access not granted: the dose must still fire, even
+                        // if it is delivered slightly later than requested.
+                        alarmManager.setAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP,
+                            dose.doseAt,
+                            pendingIntent,
+                        )
+                    }
                 } catch (_: Exception) {
-                    // Some OEMs block exact alarms; skip this dose.
+                    // Exact alarms throw SecurityException on Android 12+ when the
+                    // permission was denied or revoked (some OEMs also block them).
+                    // Fall back to an inexact alarm so the dose is not silently lost.
+                    try {
+                        alarmManager.setAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP,
+                            dose.doseAt,
+                            pendingIntent,
+                        )
+                    } catch (_: Exception) {
+                        // Nothing further we can do for this dose.
+                    }
                 }
             }
         }

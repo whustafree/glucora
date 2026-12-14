@@ -20,6 +20,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,10 +39,15 @@ import com.glucora.nativeapp.ui.components.PrimaryButton
 import com.glucora.nativeapp.ui.components.SectionCard
 import com.glucora.nativeapp.ui.theme.rememberStrings
 import com.glucora.nativeapp.util.formatDateTime
+import com.glucora.nativeapp.util.formatGlucose
 import com.glucora.nativeapp.util.formatTime
 import com.glucora.nativeapp.util.nowIso
 import com.glucora.nativeapp.util.parseNumber
+import com.glucora.nativeapp.util.unitLabel
+import com.glucora.nativeapp.util.updateDoseNotification
+import com.glucora.nativeapp.util.updateNativeWidget
 import com.glucora.nativeapp.util.upcomingDoses
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -54,6 +60,8 @@ fun MedicationsScreen() {
     val repo = AppContainer.repository
     val meds by repo.medications.collectAsState(initial = emptyList())
     val adherence by repo.adherence.collectAsState(initial = emptyList())
+    val latestGlucose by repo.latestGlucose.collectAsState(initial = null)
+    val unit by AppContainer.settings.unit.collectAsState(initial = "mgdl")
 
     var showForm by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -91,7 +99,43 @@ fun MedicationsScreen() {
         showForm = true
     }
 
-    val upcoming = meds.flatMap { upcomingDoses(it, 6) }.sortedBy { it.doseAt }
+    // Re-evaluate the rolling dose window once a minute so a dose that becomes
+    // due advances the widget/notification without any user interaction.
+    var doseClock by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            doseClock = System.currentTimeMillis()
+        }
+    }
+    val from = if (doseClock == 0L) System.currentTimeMillis() else doseClock
+    val upcoming = meds.flatMap { upcomingDoses(it, 6, from = from) }.sortedBy { it.doseAt }
+    val isPending = { key: String ->
+        val status = adherence.firstOrNull { it.doseKey == key }?.status
+        status == null || (status != "taken" && status != "skipped")
+    }
+    val nextDose = upcoming.firstOrNull { isPending(it.key) }
+    val glucoseLabel = latestGlucose?.let { "${formatGlucose(it.value, unit)} ${unitLabel(unit)}" }
+    val nextDoseLabel = nextDose?.let { "${formatTime(it.doseAt)} · ${it.medName} ${it.dosage}" }.orEmpty()
+
+    // Best-effort companion UI: keep the widget's next-dose text fresh whenever
+    // medications, adherence or the last glucose change, and keep the persistent
+    // dose notification (with its "Tomada" action) in sync with the next dose.
+    LaunchedEffect(meds, adherence, glucoseLabel, nextDose?.key, nextDose?.doseAt) {
+        glucoseLabel?.takeIf { it.isNotBlank() }?.let { label ->
+            val widgetDose = if (nextDoseLabel.isBlank()) "" else "${t("next_dose")}: $nextDoseLabel"
+            runCatching { updateNativeWidget(label, widgetDose) }
+        }
+        nextDose?.let { dose ->
+            runCatching {
+                updateDoseNotification(
+                    title = t("next_dose"),
+                    body = "${dose.medName} ${dose.dosage} · ${formatTime(dose.doseAt)}",
+                    dose = "${dose.medName} ${dose.dosage}",
+                )
+            }
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),

@@ -1,6 +1,6 @@
 # 🩸 Glucora
 
-Registro personal de **glucosa, comidas, medicamentos y bienestar**, con informes en PDF y sincronización opcional con Firebase. Funciona como PWA instalable y como APK de Android (Capacitor).
+Registro personal de **glucosa, comidas, medicamentos y bienestar**, con informes en PDF y sincronización opcional con Firebase. Funciona como PWA instalable, como APK WebView (Capacitor) y como **APK nativa Kotlin/Compose**, ambas con los mismos datos de Firebase.
 
 > ⚠️ **Glucora es una herramienta de registro personal.** No diagnostica, no indica tratamientos ni sustituye la consulta con un profesional de la salud. Ante síntomas o valores inusuales, consultá a tu médico.
 
@@ -14,7 +14,7 @@ Registro personal de **glucosa, comidas, medicamentos y bienestar**, con informe
 - **Informe PDF** para llevar a la consulta.
 - **Offline primero**: los datos se guardan en tu dispositivo; la sincronización es opcional.
 - **Modo demo**: se puede usar sin crear cuenta ni configurar Firebase.
-- **PWA + APK Android**.
+- **PWA + APK WebView + APK nativa Android**.
 
 ## 🚀 Inicio rápido
 
@@ -24,7 +24,7 @@ npm run dev
 ```
 
 - Frontend: http://localhost:5173
-- Para sincronización con Firebase: copiá `server/.env.example` a `server/.env` y completá las variables (ver `.env.example` de la raíz). Sin esas variables la app funciona en modo local/demo.
+- Para sincronización con Firebase: copiá `.env.example` a `.env` y completá las variables. Sin esas variables la app funciona en modo local/demo.
 
 ## 📜 Scripts
 
@@ -40,7 +40,8 @@ npm run dev
 ## ✅ CI
 
 - `.github/workflows/ci.yml`: en cada push o PR corre `lint`, `test`, `check:android` y `build`.
-- `.github/workflows/build-apk.yml`: compila y sube el APK **firmado de release** (`Glucora-Release`) en cada push a `main`.
+- `.github/workflows/build-apk.yml`: compila los dos APKs firmados (`Glucora-Web.apk` y `Glucora-Native.apk`) y los publica en GitHub Releases en cada push a `main`.
+- `.github/workflows/ci.yml`: en PRs corre lint, audit, tests con cobertura, E2E, `check:android`, build web **y compilación Kotlin/Java**.
 
 ## 📱 APK de Android
 
@@ -124,7 +125,7 @@ firebase deploy --only functions
 - **Vista previa del PDF** antes de descargarlo.
 
 **Android / nativo**
-- APK **firmado de release** (`versionCode 3`), permisos de notificación y arranque, reprogramación de alarmas y splash/icono adaptativo.
+- APK **firmado de release** (`versionCode 4`), permisos de notificación, arranque y **alarmas exactas** (con fallback inexacto y botón para solicitarlas en Ajustes), reprogramación de alarmas y splash/icono adaptativo.
 - Botón **back** nativo con historial WebView y **bloqueo de privacidad opcional con PIN**, más **biometría nativa** (huella/rostro, `BiometricPrompt`) en Android cuando el dispositivo la soporta. El PIN sigue siendo el respaldo y el mecanismo en web; no sustituye contraseña ni cifrado.
 - Service worker FCM alineado a Firebase 13.5 y configuración enviada por `postMessage` (no en la URL).
 - **Widget de inicio** con última glucosa y próxima dosis, **notificación persistente** con acción *Tomada*, feedback **háptico** y selector de hora nativo del dispositivo; layout adaptado a tablet/landscape.
@@ -157,4 +158,5 @@ El keystore de release (rotado el 2026-12-14) vive solo en los secrets `ANDROID_
 - **82 tests unitarios** (Vitest) y **7 tests E2E** (Playwright).
 - `npm run test:coverage` mide la lógica pura: ~81% líneas / ~80% statements, con umbrales en CI.
 - CI en GitHub: lint, audit, tests con cobertura, E2E, `check:android` y build.
-- Cada push a `main` genera un **APK firmado** y lo publica en **GitHub Releases** (`v1.1.0-<sha>`), además del artifact de Actions.
+- Cada push a `main` genera **dos APKs firmados** y los publica en **GitHub Releases** (`v1.1.0-<sha>`), además de los artifacts de Actions.
+- Los esquemas Room son migraciones aditivas (v3 conserva el historial); `fallbackToDestructiveMigration()` queda solo como último recurso.

@@ -93,6 +93,8 @@ data class UserProfileEntity(
     val targetWeight: Double? = null,
     val medications: String? = null,
     val updatedAt: String? = null,
+    /** IANA timezone written by the web app into items[0] of the profile sync. */
+    val timezone: String? = null,
 )
 
 @Entity(tableName = "glucose_targets")

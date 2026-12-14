@@ -12,7 +12,8 @@
  * - `checkScheduledNotifications` se ejecuta cada minuto via cron (pubsub)
  *   en UTC (zona incompatible con horarios de verano, para que el cron sea
  *   estable). La hora local de cada usuario se calcula con Intl a partir de
- *   `users/{uid}/profile/all.timezone`.
+ *   `users/{uid}/profile/all.items[0].timezone` (forma que escribe la web),
+ *   con fallback al campo raíz `timezone` de versiones anteriores.
  * - Lee la subcolección users/{uid}/scheduledNotifications
  * - Filtra las notificaciones cuya hora local coincida con la programada
  * - Envía FCM push a todos los tokens en users/{uid}/fcmTokens
@@ -98,7 +99,13 @@ function getZonedTime(now: Date, timezone: string): ZonedTime {
   };
 }
 
-/** Lee `users/{uid}/profile/all.timezone`. Devuelve null si no es válida. */
+/**
+ * Lee la zona horaria del perfil en `users/{uid}/profile/all`.
+ * La web guarda `{ items: [profile], updatedAt }`, así que la zona vive en
+ * `items[0].timezone`; se conserva el campo raíz `timezone` como fallback para
+ * documentos antiguos o escritos por otra plataforma. Devuelve null si no es
+ * una zona IANA válida.
+ */
 async function getUserTimezone(uid: string): Promise<string | null> {
   try {
     const snapshot = await db
@@ -107,7 +114,14 @@ async function getUserTimezone(uid: string): Promise<string | null> {
       .collection('profile')
       .doc('all')
       .get();
-    const timezone: unknown = snapshot.data()?.timezone;
+    const data = snapshot.data();
+    const items: unknown = data?.items;
+    const first: unknown = Array.isArray(items) ? items[0] : undefined;
+    const fromItems: unknown =
+      first !== null && typeof first === 'object' && !Array.isArray(first)
+        ? (first as Record<string, unknown>).timezone
+        : undefined;
+    const timezone: unknown = fromItems ?? data?.timezone;
     return isValidTimeZone(timezone) ? timezone : null;
   } catch (error) {
     functions.logger.warn(`No se pudo leer la zona horaria del usuario ${uid}:`, error);

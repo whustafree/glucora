@@ -1,18 +1,25 @@
 package com.glucora.nativeapp.data
 
 import android.content.Context
+import android.util.Base64
 import androidx.work.Constraints
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.gson.Gson
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonNull
 import com.google.gson.JsonParser
+import com.google.gson.JsonPrimitive
 import com.google.gson.reflect.TypeToken
 import com.glucora.nativeapp.util.nowIso
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import java.io.File
+import java.util.UUID
 
 /**
  * Single entry point for local data. Every write refreshes `updatedAt` and
@@ -25,6 +32,28 @@ class GlucoraRepository(
 ) {
     private val dao = db.dao()
     private val gson = Gson()
+    private val settings = SettingsRepository(context)
+
+    /**
+     * Web-only keys have no native table. Their last imported value is kept
+     * verbatim so a native export can round-trip them to the web app without
+     * overwriting settings with empty placeholders.
+     */
+    private val webPrefs = context.getSharedPreferences("glucora_web_settings", Context.MODE_PRIVATE)
+
+    companion object {
+        /** Mirrors src/utils/dataExport.ts STORAGE_KEYS (authoritative web set). */
+        private val OPAQUE_KEYS = listOf(
+            "diabetes-app-notifications",
+            "diabetes-app-activity-log",
+            "diabetes-app-user-role",
+            "diabetes-app-role-changed",
+            "fcm-push-enabled",
+            "diabetes-app-notif-preferences",
+            "diabetes-app-app-lock-pin",
+            "diabetes-app-offline-queue",
+        )
+    }
 
     val glucoseEntries: Flow<List<GlucoseEntryEntity>> = dao.observeGlucose()
     val latestGlucose: Flow<GlucoseEntryEntity?> = dao.observeLatestGlucose()
@@ -142,11 +171,71 @@ class GlucoraRepository(
     }
 
     // ── Import / export (same top-level keys as the web app) ──
+
+    /** Reads a scalar web setting, tolerating JSON strings/numbers/booleans. */
+    private fun primitiveText(element: JsonElement?): String? =
+        element?.takeIf { it.isJsonPrimitive }?.asString
+
+    /** Emits a remembered web value, or a shape-valid neutral default. */
+    private fun JsonObject.addStoredOr(key: String, fallback: JsonElement) {
+        val stored = webPrefs.getString(key, null)
+        if (!stored.isNullOrBlank()) {
+            val parsed = runCatching { JsonParser.parseString(stored) }.getOrNull()
+            if (parsed != null && !parsed.isJsonNull) {
+                add(key, parsed)
+                return
+            }
+        }
+        add(key, fallback)
+    }
+
+    /** Converts a locally cached meal photo into the web `photo` data URL. */
+    private fun foodForExport(entry: FoodLogEntryEntity): JsonObject {
+        val obj = gson.toJsonTree(entry).asJsonObject
+        val path = entry.photoPath
+        if (!path.isNullOrBlank()) {
+            try {
+                val file = File(path)
+                if (file.exists() && file.length() > 0) {
+                    val encoded = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+                    obj.addProperty("photo", "data:image/jpeg;base64,$encoded")
+                }
+            } catch (_: Exception) {
+                // A missing/unreadable cached photo must not break the export.
+            }
+        }
+        return obj
+    }
+
+    /** Writes an imported `photo` data URL into cacheDir/meal_photos. */
+    private fun photoPathFromDataUrl(dataUrl: String): String? {
+        if (!dataUrl.startsWith("data:image/")) return null
+        val comma = dataUrl.indexOf(',')
+        if (comma < 0) return null
+        val bytes = try {
+            Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT)
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        if (bytes.isEmpty()) return null
+        return try {
+            val dir = File(context.cacheDir, "meal_photos").apply { if (!exists()) mkdirs() }
+            val file = File(dir, "meal_${UUID.randomUUID()}.jpg")
+            file.writeBytes(bytes)
+            file.absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun exportJson(): String {
+        val foodArray = JsonArray()
+        dao.allFood().forEach { foodArray.add(foodForExport(it)) }
+
         val data = JsonObject().apply {
             add("diabetes-app-entries", gson.toJsonTree(dao.allGlucose()))
             add("diabetes-app-medications", gson.toJsonTree(dao.allMedications()))
-            add("diabetes-app-food-log", gson.toJsonTree(dao.allFood()))
+            add("diabetes-app-food-log", foodArray)
             val profileValue = dao.profileOnce()
             add("diabetes-app-profile", if (profileValue == null) JsonNull.INSTANCE else gson.toJsonTree(profileValue))
             add("diabetes-app-reminders", gson.toJsonTree(dao.allReminders()))
@@ -159,6 +248,26 @@ class GlucoraRepository(
                 )
             }
             add("diabetes-app-med-adherence", adherenceMap)
+
+            // Native equivalents of web UI settings (web value shapes).
+            addProperty("diabetes-app-theme", settings.theme.first())
+            addProperty("diabetes-app-language", settings.language.first())
+            addProperty(
+                "diabetes-app-glucose-unit",
+                if (settings.unit.first() == "mmol") "mmol/L" else "mg/dL",
+            )
+            addProperty("diabetes-app-biometric-lock", if (settings.biometricLock.first()) "1" else "")
+
+            // Web-only keys: preserve an earlier imported value, otherwise emit
+            // a neutral value with the shape expected by the web importer.
+            addStoredOr("diabetes-app-app-lock-pin", JsonPrimitive(""))
+            addStoredOr("diabetes-app-offline-queue", JsonArray())
+            addStoredOr("diabetes-app-notifications", JsonArray())
+            addStoredOr("diabetes-app-activity-log", JsonArray())
+            addStoredOr("diabetes-app-user-role", JsonPrimitive(""))
+            addStoredOr("diabetes-app-role-changed", JsonPrimitive(0))
+            addStoredOr("fcm-push-enabled", JsonPrimitive(false))
+            addStoredOr("diabetes-app-notif-preferences", JsonObject())
         }
 
         val email = try {
@@ -174,38 +283,47 @@ class GlucoraRepository(
         }.toString()
     }
 
-    /** Restores the known web keys and returns how many were applied. */
+    /**
+     * Restores known web keys as a MERGE: rows are upserted by id and nothing is
+     * cleared, so a partial export never deletes local data.
+     */
     suspend fun importJson(json: String): Result<Int> = runCatching {
         val root = JsonParser.parseString(json).asJsonObject
         val data = root.getAsJsonObject("data")
             ?: throw IllegalArgumentException("El archivo no es un export válido de Glucora.")
         var restored = 0
 
-        data.get("diabetes-app-entries")?.let { element ->
+        data.get("diabetes-app-entries")?.takeIf { it.isJsonArray }?.let { element ->
             val type = object : TypeToken<List<GlucoseEntryEntity>>() {}.type
             val items: List<GlucoseEntryEntity> = gson.fromJson(element, type)
-            dao.clearGlucose()
             items.forEach { dao.upsertGlucose(it.copy(updatedAt = it.updatedAt ?: nowIso())) }
             restored++
         }
-        data.get("diabetes-app-medications")?.let { element ->
+        data.get("diabetes-app-medications")?.takeIf { it.isJsonArray }?.let { element ->
             val type = object : TypeToken<List<MedicationEntity>>() {}.type
             val items: List<MedicationEntity> = gson.fromJson(element, type)
-            dao.clearMedications()
             items.forEach { dao.upsertMedication(it.copy(updatedAt = it.updatedAt ?: nowIso())) }
             restored++
         }
-        data.get("diabetes-app-food-log")?.let { element ->
-            val type = object : TypeToken<List<FoodLogEntryEntity>>() {}.type
-            val items: List<FoodLogEntryEntity> = gson.fromJson(element, type)
-            dao.clearFood()
+        data.get("diabetes-app-food-log")?.takeIf { it.isJsonArray }?.let { element ->
+            val array = element.asJsonArray
+            val type = object : TypeToken<MutableList<FoodLogEntryEntity>>() {}.type
+            val items: MutableList<FoodLogEntryEntity> = gson.fromJson(array, type)
+            array.forEachIndexed { index, jsonElement ->
+                if (index >= items.size || !jsonElement.isJsonObject) return@forEachIndexed
+                val dataUrl = primitiveText(jsonElement.asJsonObject.get("photo"))
+                if (!dataUrl.isNullOrBlank()) {
+                    photoPathFromDataUrl(dataUrl)?.let { path ->
+                        items[index] = items[index].copy(photoPath = path)
+                    }
+                }
+            }
             items.forEach { dao.upsertFood(it.copy(updatedAt = it.updatedAt ?: nowIso())) }
             restored++
         }
-        data.get("diabetes-app-reminders")?.let { element ->
+        data.get("diabetes-app-reminders")?.takeIf { it.isJsonArray }?.let { element ->
             val type = object : TypeToken<List<ReminderEntity>>() {}.type
             val items: List<ReminderEntity> = gson.fromJson(element, type)
-            dao.clearReminders()
             items.forEach { dao.upsertReminder(it.copy(updatedAt = it.updatedAt ?: nowIso())) }
             restored++
         }
@@ -227,7 +345,6 @@ class GlucoraRepository(
             if (element.isJsonObject) {
                 val type = object : TypeToken<Map<String, AdherenceValue>>() {}.type
                 val values: Map<String, AdherenceValue> = gson.fromJson(element, type)
-                dao.clearAdherence()
                 values.forEach { (key, value) ->
                     dao.upsertAdherence(
                         DoseAdherenceEntity(
@@ -239,6 +356,43 @@ class GlucoraRepository(
                     )
                 }
                 restored++
+            }
+        }
+
+        primitiveText(data.get("diabetes-app-theme"))?.let { value ->
+            if (value in setOf("system", "light", "dark", "contrast")) {
+                settings.setTheme(value)
+                restored++
+            }
+        }
+        primitiveText(data.get("diabetes-app-language"))?.let { value ->
+            if (value in setOf("es", "en")) {
+                settings.setLanguage(value)
+                restored++
+            }
+        }
+        primitiveText(data.get("diabetes-app-glucose-unit"))?.let { value ->
+            val normalized = when (value) {
+                "mmol", "mmol/L" -> "mmol"
+                "mgdl", "mg/dL" -> "mgdl"
+                else -> null
+            }
+            if (normalized != null) {
+                settings.setUnit(normalized)
+                restored++
+            }
+        }
+        primitiveText(data.get("diabetes-app-biometric-lock"))?.let { value ->
+            settings.setBiometricLock(value == "1" || value.equals("true", ignoreCase = true))
+            restored++
+        }
+
+        OPAQUE_KEYS.forEach { key ->
+            data.get(key)?.let { element ->
+                if (!element.isJsonNull) {
+                    webPrefs.edit().putString(key, element.toString()).apply()
+                    restored++
+                }
             }
         }
 
