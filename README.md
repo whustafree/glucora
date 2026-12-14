@@ -143,7 +143,13 @@ Además del APK WebView (`com.glucora.app`), el repo incluye el módulo **`:nati
 - Alarmas nativas con `AlarmManager`, boot receiver, notificación de dosis, y export/import JSON con las **mismas claves** que la PWA (migración sin perder datos).
 - Se instala **junto** al APK WebView (paquetes distintos). Firebase se inicializa desde `BuildConfig.FIREBASE_*` (no se necesita `google-services.json`).
 
-> ⚠️ Para que **sign-in funcione en la app nativa** hay que registrar la app Android `com.glucora.native` en Firebase Console con el SHA-1 del keystore de release. Las variables `VITE_FIREBASE_*` del repo corresponden a la app web; sin ese registro, Auth puede fallar en runtime (la compilación no se ve afectada).
+> ⚠️ Para que **sign-in funcione en la app nativa** hay que registrar la app Android `com.glucora.native` en Firebase Console con el SHA-1 del keystore de release:
+> `17:BF:86:F0:DE:A8:51:8F:2D:29:67:F5:E1:03:36:55:6B:7E:5E:D0`.
+> Las variables `VITE_FIREBASE_*` del repo corresponden a la app web; sin ese registro, Auth puede fallar en runtime (la compilación no se ve afectada).
+
+### Firma de release
+
+El keystore de release (rotado el 2026-12-14) vive solo en los secrets `ANDROID_KEYSTORE_*` y en una copia local del usuario. Alias: `glucora`. La contraseña está en el secret `ANDROID_KEYSTORE_PASSWORD` y en la copia local protegida.
 
 ## 🧪 Calidad
 
