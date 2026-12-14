@@ -26,7 +26,6 @@ class GlucoraApplication : Application() {
             .setApiKey(BuildConfig.FIREBASE_API_KEY)
             .setApplicationId(BuildConfig.FIREBASE_APP_ID)
             .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
-            .setAuthDomain(BuildConfig.FIREBASE_AUTH_DOMAIN)
             .setStorageBucket(BuildConfig.FIREBASE_STORAGE_BUCKET)
             .setGcmSenderId(BuildConfig.FIREBASE_MESSAGING_SENDER_ID)
             .build()

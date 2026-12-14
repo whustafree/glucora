@@ -2,6 +2,7 @@ package com.glucora.nativeapp.ui.theme
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.glucora.nativeapp.AppContainer
 

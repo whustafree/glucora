@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
@@ -132,7 +133,7 @@ fun GlucoraApp(activity: FragmentActivity) {
                 Text("🔒", style = androidx.compose.material3.MaterialTheme.typography.displayMedium)
                 Text(t("biometric_title"), style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
                 androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
-                PrimaryButton(t("unlock"), { showBiometricPrompt() })
+                PrimaryButton(t("unlock")) { showBiometricPrompt() }
             }
             return@GlucoraTheme
         }

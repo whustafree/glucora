@@ -45,9 +45,9 @@ fun EmptyState(message: String, modifier: Modifier = Modifier) {
 @Composable
 fun PrimaryButton(
     text: String,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onClick: () -> Unit,
 ) {
     Button(
         onClick = onClick,
