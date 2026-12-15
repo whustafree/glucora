@@ -1,6 +1,6 @@
 # 🩸 Glucora
 
-Registro personal de **glucosa, comidas, medicamentos y bienestar**, con informes en PDF y sincronización opcional con Firebase. Funciona como PWA instalable, como APK WebView (Capacitor) y como **APK nativa Kotlin/Compose**, ambas con los mismos datos de Firebase.
+Registro personal de **glucosa, comidas, medicamentos y bienestar**, con informes en PDF y sincronización opcional con Firebase. Funciona como **PWA instalable** y como **una única APK nativa Kotlin/Compose** que comparte los mismos datos de Firebase.
 
 > ⚠️ **Glucora es una herramienta de registro personal.** No diagnostica, no indica tratamientos ni sustituye la consulta con un profesional de la salud. Ante síntomas o valores inusuales, consultá a tu médico.
 
@@ -14,7 +14,7 @@ Registro personal de **glucosa, comidas, medicamentos y bienestar**, con informe
 - **Informe PDF** para llevar a la consulta.
 - **Offline primero**: los datos se guardan en tu dispositivo; la sincronización es opcional.
 - **Modo demo**: se puede usar sin crear cuenta ni configurar Firebase.
-- **PWA + APK WebView + APK nativa Android**.
+- **PWA + una APK nativa Android** (`com.glucora.app`).
 
 ## 🚀 Inicio rápido
 
@@ -40,7 +40,7 @@ npm run dev
 ## ✅ CI
 
 - `.github/workflows/ci.yml`: en cada push o PR corre `lint`, `test`, `check:android` y `build`.
-- `.github/workflows/build-apk.yml`: compila los dos APKs firmados (`Glucora-Web.apk` y `Glucora-Native.apk`) y los publica en GitHub Releases en cada push a `main`.
+- `.github/workflows/build-apk.yml`: compila **una única APK firmada** (`Glucora.apk`) y la publica en GitHub Releases en cada push a `main`.
 - `.github/workflows/ci.yml`: en PRs corre lint, audit, tests con cobertura, E2E, `check:android`, build web **y compilación Kotlin/Java**.
 
 ## 📱 APK de Android
@@ -137,16 +137,16 @@ firebase deploy --only functions
 
 ## 🤖 App nativa (Kotlin/Compose)
 
-Además del APK WebView (`com.glucora.app`), el repo incluye el módulo **`:nativeapp`** (`android/nativeapp`), una app Android nativa real con `applicationId com.glucora.native`:
+El módulo **`:nativeapp`** (`android/nativeapp`) es la **única APK** que se publica, con `applicationId com.glucora.app` (misma identidad de siempre). El módulo WebView/Capacitor se conserva en el repo solo como referencia/rollback, pero ya no genera APK:
 
 - Menú inferior y pantallas Dashboard, Glucosa, Medicamentos, Comidas y Ajustes con Material 3.
 - **Room** como fuente local (`glucora.db`) y **Firebase Auth/Firestore** con los mismos documentos `users/{uid}/{colección}/all` que la web (sincronización last-write-wins).
 - Alarmas nativas con `AlarmManager`, boot receiver, notificación de dosis, y export/import JSON con las **mismas claves** que la PWA (migración sin perder datos).
-- Se instala **junto** al APK WebView (paquetes distintos). Firebase se inicializa desde `BuildConfig.FIREBASE_*` (no se necesita `google-services.json`).
+- Firebase se inicializa desde `BuildConfig.FIREBASE_*` (no se necesita `google-services.json`). Si tenés instalada una APK anterior, **desinstalala primero** por el cambio de firma.
 - Incluye **exportar PDF nativo**, **fotos en comidas** (FileProvider), **planificador semanal de comidas**, **FCM push** (token en `users/{uid}/fcmTokens/{token}`) y **Google Sign-In** opcional.
 - Paridad de UI con la web: dashboard con anillo de estado, gráfica con banda de objetivo, *timeline* del día, heatmap de 12 semanas y health score; pantallas de **recordatorios**, **notificaciones**, **registro de actividad** y onboarding.
 
-> ⚠️ Para que **sign-in funcione en la app nativa** hay que registrar la app Android `com.glucora.native` en Firebase Console con el SHA-1 del keystore de release:
+> ⚠️ Para que **sign-in / conexión a la nube funcione** hay que registrar la app Android `com.glucora.app` en Firebase Console con el SHA-1 del keystore de release:
 > `17:BF:86:F0:DE:A8:51:8F:2D:29:67:F5:E1:03:36:55:6B:7E:5E:D0`.
 > Las variables `VITE_FIREBASE_*` del repo corresponden a la app web; sin ese registro, Auth puede fallar en runtime (la compilación no se ve afectada). Para **Google Sign-In** además hace falta el secret `GOOGLE_WEB_CLIENT_ID` (OAuth client de tipo Web del proyecto Firebase) y habilitar el proveedor Google en Authentication.
 
@@ -159,5 +159,5 @@ El keystore de release (rotado el 2026-12-14) vive solo en los secrets `ANDROID_
 - **82 tests unitarios** (Vitest) y **7 tests E2E** (Playwright).
 - `npm run test:coverage` mide la lógica pura: ~81% líneas / ~80% statements, con umbrales en CI.
 - CI en GitHub: lint, audit, tests con cobertura, E2E, `check:android` y build.
-- Cada push a `main` genera **dos APKs firmados** y los publica en **GitHub Releases** (`v1.1.0-<sha>`), además de los artifacts de Actions.
+- Cada push a `main` genera **una APK firmada** (`Glucora.apk`) y la publica en **GitHub Releases** (`v1.1.0-<sha>`), además del artifact de Actions.
 - Los esquemas Room son migraciones aditivas (v3 conserva el historial); `fallbackToDestructiveMigration()` queda solo como último recurso.

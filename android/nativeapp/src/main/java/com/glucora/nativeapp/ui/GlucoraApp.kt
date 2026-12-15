@@ -82,6 +82,9 @@ fun GlucoraApp(activity: FragmentActivity) {
     val onboardingSeen by AppContainer.settings.onboardingSeen.collectAsState(initial = true)
     val authState by AppContainer.auth.state.collectAsState(initial = AuthState())
     var unlocked by remember { mutableStateOf(!biometric) }
+    // Set by the onboarding cloud-choice card; consumed once the main UI (and its
+    // NavHost graph) is on screen so navigating to Settings is always safe.
+    var pendingAuthFocus by remember { mutableStateOf(false) }
     val navController = rememberNavController()
     val navEntry by navController.currentBackStackEntryAsState()
 
@@ -144,6 +147,13 @@ fun GlucoraApp(activity: FragmentActivity) {
         if (biometric && !unlocked) showBiometricPrompt()
     }
 
+    // "Iniciar sesión" from onboarding: open Settings once onboarding is gone.
+    LaunchedEffect(onboardingSeen, pendingAuthFocus) {
+        if (onboardingSeen && pendingAuthFocus) {
+            navController.navigate("settings")
+        }
+    }
+
     GlucoraTheme(themeValue) {
         if (biometric && !unlocked) {
             Column(
@@ -157,7 +167,10 @@ fun GlucoraApp(activity: FragmentActivity) {
                 PrimaryButton(t("unlock")) { showBiometricPrompt() }
             }
         } else if (!onboardingSeen) {
-            OnboardingScreen(onFinished = { /* DataStore flow removes this screen. */ })
+            OnboardingScreen(
+                authState = authState,
+                onFinished = { openSettings -> pendingAuthFocus = openSettings },
+            )
         } else {
             Scaffold(
                 topBar = {
@@ -179,7 +192,14 @@ fun GlucoraApp(activity: FragmentActivity) {
                     composable("meal_planner") { MealPlannerScreen() }
                     composable("reminders") { RemindersScreen() }
                     composable("notifications") { NotificationsScreen() }
-                    composable("settings") { SettingsScreen(activity = activity, authState = authState) }
+                    composable("settings") {
+                        SettingsScreen(
+                            activity = activity,
+                            authState = authState,
+                            focusAuth = pendingAuthFocus,
+                            onAuthFocusHandled = { pendingAuthFocus = false },
+                        )
+                    }
                 }
             }
         }

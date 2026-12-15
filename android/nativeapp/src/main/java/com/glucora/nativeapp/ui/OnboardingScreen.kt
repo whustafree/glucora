@@ -30,6 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.glucora.nativeapp.AppContainer
+import com.glucora.nativeapp.auth.AuthState
+import com.glucora.nativeapp.ui.components.PrimaryButton
+import com.glucora.nativeapp.ui.components.SectionCard
+import com.glucora.nativeapp.ui.theme.rememberStrings
 import kotlinx.coroutines.launch
 
 private data class OnboardingCard(
@@ -64,20 +68,55 @@ private val ONBOARDING_CARDS = listOf(
     ),
 )
 
-/** Three-card illustrated onboarding shown only on first launch. */
+/**
+ * Three-card illustrated onboarding shown only on first launch. For a signed-out
+ * user the final step is the cloud-connection choice; picking either option flips
+ * the existing `onboardingSeen` DataStore flag, which persists the choice without
+ * needing a new settings field.
+ *
+ * @param onFinished receives `true` when the user asked to open the Settings auth
+ *   section, `false` otherwise.
+ */
 @Composable
-fun OnboardingScreen(onFinished: () -> Unit) {
+fun OnboardingScreen(
+    authState: AuthState,
+    onFinished: (Boolean) -> Unit,
+) {
     val lang by AppContainer.settings.language.collectAsState(initial = "es")
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(0) }
+    var showCloudChoice by remember { mutableStateOf(false) }
 
     fun s(es: String, en: String): String = if (lang == "es") es else en
 
-    fun finish() {
+    fun complete(openSettings: Boolean) {
         scope.launch {
             AppContainer.settings.setOnboardingSeen(true)
-            onFinished()
+            onFinished(openSettings)
         }
+    }
+
+    fun finish() {
+        // Cloud connection is the final onboarding step for users without an account.
+        if (!authState.signedIn && !authState.isDemo) {
+            showCloudChoice = true
+        } else {
+            complete(false)
+        }
+    }
+
+    if (showCloudChoice) {
+        CloudChoiceScreen(
+            onSignIn = { complete(true) },
+            onContinueLocal = {
+                scope.launch {
+                    AppContainer.auth.enterDemo()
+                    AppContainer.settings.setOnboardingSeen(true)
+                    onFinished(false)
+                }
+            },
+        )
+        return
     }
 
     val card = ONBOARDING_CARDS[page]
@@ -144,6 +183,30 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                 Button(onClick = { finish() }) {
                     Text(s("Empezar", "Get started"))
                 }
+            }
+        }
+    }
+}
+
+/** Clear cloud-connection card shown as the final first-run step. */
+@Composable
+private fun CloudChoiceScreen(
+    onSignIn: () -> Unit,
+    onContinueLocal: () -> Unit,
+) {
+    val t = rememberStrings()
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        SectionCard(t("cloud_connect_title")) {
+            Text(t("cloud_connect_body"), style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(20.dp))
+            PrimaryButton(t("sign_in")) { onSignIn() }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onContinueLocal, modifier = Modifier.fillMaxWidth()) {
+                Text(t("cloud_continue_local"))
             }
         }
     }

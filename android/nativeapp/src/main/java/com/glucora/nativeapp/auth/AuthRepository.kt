@@ -9,7 +9,13 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import com.glucora.nativeapp.BuildConfig
+import com.glucora.nativeapp.data.SyncWorker
 import com.glucora.nativeapp.messaging.syncFcmToken
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -55,6 +61,7 @@ class AuthRepository(private val context: Context) {
             FirebaseAuth.getInstance().signInWithEmailAndPassword(email, password)
         ).user ?: error("No se pudo iniciar sesión")
         saveSession(user.uid, user.email)
+        scheduleImmediateSync()
         syncFcmToken() // best effort: a push-token failure must not fail sign-in
         Unit
     }
@@ -64,6 +71,7 @@ class AuthRepository(private val context: Context) {
             FirebaseAuth.getInstance().createUserWithEmailAndPassword(email, password)
         ).user ?: error("No se pudo crear la cuenta")
         saveSession(user.uid, user.email)
+        scheduleImmediateSync()
         syncFcmToken() // best effort: a push-token failure must not fail sign-up
         Unit
     }
@@ -109,6 +117,7 @@ class AuthRepository(private val context: Context) {
         ).user ?: error("No se pudo iniciar sesión con Google")
 
         saveSession(user.uid, user.email)
+        scheduleImmediateSync()
         syncFcmToken() // best effort: register this device for push after sign-in
         Unit
     }
@@ -141,6 +150,30 @@ class AuthRepository(private val context: Context) {
     suspend fun currentUserId(): String? {
         val current = state.first()
         return if (current.signedIn && !current.isDemo) current.uid else null
+    }
+
+    /**
+     * Enqueue a one-shot sync right after authentication so cloud data from the
+     * web shows up immediately, in addition to the periodic/work calls. REPLACE
+     * makes repeated quick sign-ins collapse into a single pending sync.
+     */
+    private fun scheduleImmediateSync() {
+        try {
+            val request = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "glucora-immediate-sync",
+                ExistingWorkPolicy.REPLACE,
+                request,
+            )
+        } catch (e: Exception) {
+            // WorkManager may be unavailable in restricted environments; local mode still works.
+        }
     }
 
     private suspend fun saveSession(uid: String, email: String?) {

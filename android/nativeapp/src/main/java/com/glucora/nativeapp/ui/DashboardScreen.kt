@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.glucora.nativeapp.AppContainer
+import com.glucora.nativeapp.auth.AuthState
 import com.glucora.nativeapp.data.GlucoseTargetsEntity
 import com.glucora.nativeapp.ui.components.ConsistencyHeatmap
 import com.glucora.nativeapp.ui.components.DayTimeline
@@ -56,6 +57,7 @@ fun DashboardScreen(onOpen: (String) -> Unit) {
     val syncState by repo.syncState.collectAsState(initial = emptyList())
     val targets by repo.targets.collectAsState(initial = null)
     val unit by AppContainer.settings.unit.collectAsState(initial = "mgdl")
+    val authState by AppContainer.auth.state.collectAsState(initial = AuthState())
 
     // Shared state: the tapped chart reading and the day shown by the timeline.
     var selectedReadingDate by remember { mutableStateOf<String?>(null) }
@@ -86,6 +88,14 @@ fun DashboardScreen(onOpen: (String) -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Signed-out users keep working locally, but are reminded that the same
+        // Firebase data is available in the cloud. Local-only demo users opted out.
+        if (!authState.signedIn && !authState.isDemo) {
+            SectionCard(t("local_only_banner")) {
+                PrimaryButton(t("connect_cloud")) { onOpen("settings") }
+            }
+        }
+
         if (latest == null) {
             SectionCard(t("last_glucose")) {
                 EmptyState(t("no_data"))

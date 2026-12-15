@@ -15,7 +15,7 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     defaultConfig {
-        applicationId 'com.glucora.native'
+        applicationId 'com.glucora.app'
         minSdkVersion 24
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 2

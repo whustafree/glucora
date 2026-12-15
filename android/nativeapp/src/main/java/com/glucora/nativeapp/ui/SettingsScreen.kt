@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -58,12 +59,27 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
+fun SettingsScreen(
+    activity: ComponentActivity,
+    authState: AuthState,
+    focusAuth: Boolean = false,
+    onAuthFocusHandled: () -> Unit = {},
+) {
     val t = rememberStrings()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings = AppContainer.settings
     val repo = AppContainer.repository
+    val scrollState = rememberScrollState()
+    var authCardY by remember { mutableStateOf(0) }
+
+    // Arriving from the onboarding cloud-choice card: bring the auth section into view.
+    LaunchedEffect(focusAuth, authCardY) {
+        if (focusAuth && authCardY > 0) {
+            scrollState.animateScrollTo(authCardY)
+            onAuthFocusHandled()
+        }
+    }
 
     val googleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -187,7 +203,7 @@ fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.fillMaxWidth().verticalScroll(scrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         SectionCard(t("glucose_targets")) {
@@ -296,11 +312,16 @@ fun SettingsScreen(activity: ComponentActivity, authState: AuthState) {
             }
         }
 
-        SectionCard(if (authState.signedIn) {
-            if (authState.isDemo) t("auth_demo") else t("auth_signed_in")
-        } else {
-            t("sign_in")
-        }) {
+        SectionCard(
+            title = if (authState.signedIn) {
+                if (authState.isDemo) t("auth_demo") else t("auth_signed_in")
+            } else {
+                t("sign_in")
+            },
+            modifier = Modifier.onGloballyPositioned { coords ->
+                authCardY = coords.positionInParent().y.toInt().coerceAtLeast(0)
+            },
+        ) {
             if (!authState.signedIn) {
                 OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(t("email")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Spacer(Modifier.height(8.dp))

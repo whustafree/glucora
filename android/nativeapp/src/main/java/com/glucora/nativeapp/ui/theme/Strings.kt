@@ -122,6 +122,12 @@ private val ENTRIES = mapOf(
     "auth_signed_in" to Loc("Sesión iniciada", "Signed in"),
     "auth_demo" to Loc("Modo demo local", "Local demo mode"),
     "auth_error" to Loc("No se pudo completar la acción. Revisa tus datos o tu conexión.", "Could not complete the action. Check your details or connection."),
+    // First-run cloud connection + signed-out dashboard banner
+    "cloud_connect_title" to Loc("Conectar mi cuenta", "Connect my account"),
+    "cloud_connect_body" to Loc("Inicia sesión para usar los mismos datos de Glucora que en la web. Sin cuenta, puedes continuar guardando todo solo en este dispositivo.", "Sign in to use the same Glucora data as on the web. Without an account, you can keep saving everything on this device only."),
+    "cloud_continue_local" to Loc("Continuar sin cuenta", "Continue without account"),
+    "local_only_banner" to Loc("Datos solo en este dispositivo", "Data only on this device"),
+    "connect_cloud" to Loc("Conectar con la nube", "Connect to the cloud"),
     "export_json" to Loc("Exportar JSON", "Export JSON"),
     "import_json" to Loc("Importar JSON", "Import JSON"),
     "export_pdf" to Loc("Exportar PDF", "Export PDF"),
