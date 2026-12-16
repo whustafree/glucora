@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { Activity, Mail, Lock, User, LogIn, UserPlus, AlertCircle, CheckCircle, ArrowLeft, Eye, EyeOff, Chrome } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { Capacitor } from '@capacitor/core';
+import { shouldShowGoogleSignIn } from '../utils/authProviders';
 import { useUI } from '../contexts/UIContext';
 
 type AuthMode = 'login' | 'register' | 'reset';
 
 export default function LoginPage() {
  const { login, register, resetPassword, firebaseReady } = useAuth();
+ const googleAvailable = shouldShowGoogleSignIn(Capacitor.isNativePlatform());
  const { t } = useUI();
 
  const [mode, setMode] = useState<AuthMode>('login');
@@ -273,11 +276,17 @@ export default function LoginPage() {
  </div>
  <div className="relative flex justify-center">
  <span className="px-3 text-xs text-gray-400 text-gray-400 bg-gray-800">
- {t('login.orContinue')}
+ {googleAvailable ? t('login.orContinue') : t('login.accessInApp') || 'Acceso en la app'}
  </span>
  </div>
  </div>
+ {googleAvailable ? (
  <GoogleLoginButton />
+ ) : (
+ <p className="text-xs text-center text-gray-400 leading-relaxed">
+ En la app Android iniciá sesión con tu correo y contraseña. El acceso con Google está disponible en la versión web.
+ </p>
+ )}
  </div>
  )}
 
